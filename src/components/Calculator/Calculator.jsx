@@ -70,6 +70,35 @@ function loadDraft() {
 export function Calculator() {
     const { glassTypes, customButtons, saveOrder, updateOrder, printSettings, orders } = useGlassStore();
 
+    // إخفاء زرار الإضافة العائم لو هايغطي أزرار الحفظ/واتساب/الطباعة على الموبايل
+    const actionButtonsRef = useRef(null);
+    const [fabHidden, setFabHidden] = useState(false);
+
+    useEffect(() => {
+        const checkFabOverlap = () => {
+            const el = actionButtonsRef.current;
+            if (!el || window.innerWidth > 768) {
+                setFabHidden(false);
+                return;
+            }
+            const rect = el.getBoundingClientRect();
+            // مكان الزرار العائم الثابت: 58×58 أسفل شمال الشاشة (left:18, bottom:76 فوق شريط التنقل السفلي)
+            const fabTop = window.innerHeight - 76 - 58;
+            const fabBottom = window.innerHeight - 76;
+            const fabLeft = 18;
+            const fabRight = 18 + 58;
+            const overlaps = rect.bottom > fabTop && rect.top < fabBottom && rect.left < fabRight && rect.right > fabLeft;
+            setFabHidden(overlaps);
+        };
+        checkFabOverlap();
+        window.addEventListener('scroll', checkFabOverlap, { passive: true });
+        window.addEventListener('resize', checkFabOverlap);
+        return () => {
+            window.removeEventListener('scroll', checkFabOverlap);
+            window.removeEventListener('resize', checkFabOverlap);
+        };
+    }, []);
+
     const makeGroup = (id = Date.now(), colorIdx = 0) => ({
         colorIdx,
         id,
@@ -705,6 +734,11 @@ export function Calculator() {
     // (الحساب القديم المكتوب في الفاتورة بيتخصم من متبقي السجل عشان ما يتحسبش مرتين)
     const historyRemaining = customerHistory ? customerHistory.remaining : 0;
     const customerGrandRemaining = remainingAmount + Math.max(0, historyRemaining - previousBalanceAmount);
+    // ملخص واضح: الفاتورة الحالية + الفواتير المسجلة = المجموع الكلي
+    // (الحساب القديم المكتوب في الفاتورة بيتشال من الحالية عشان هو أصلاً جوه السجل)
+    const currentInvoiceOnly = Math.max(0, totalCostWithAdjustments - previousBalanceAmount);
+    const combinedTotal = currentInvoiceOnly + (customerHistory ? customerHistory.total : 0);
+    const combinedPaid = Number(deposit || 0) + paidTotalValue + (customerHistory ? customerHistory.paid : 0);
 
     // الدفعات بتواريخها (للطباعة)
     const paymentsForPrint = [
@@ -1017,7 +1051,7 @@ export function Calculator() {
                     </div>
                 </div>
 
-                <div className="calculator-buttons">
+                <div className="calculator-buttons" ref={actionButtonsRef}>
                     <button onClick={handleSave} className={`btn-save${editingOrderId ? ' btn-update' : ''}`} disabled={activeItems.length === 0}>
                         <Save size={16} />
                         {editingOrderId ? 'تحديث الفاتورة' : 'حفظ'}
@@ -1118,7 +1152,7 @@ export function Calculator() {
                                                                         type="text"
                                                                         value={row.description || ''}
                                                                         onChange={(e) => handlePieceRowChange(group.id, idx, 'desc', e.target.value)}
-                                                                        placeholder="مثال: مقبض، رف، برواز، شطف..."
+                                                                        placeholder="مثال: مقبض، رف، برواز، توصيل..."
                                                                         className="piece-table-input"
                                                                     />
                                                                 </td>
@@ -1181,7 +1215,7 @@ export function Calculator() {
                                                                     type="text"
                                                                     value={row.description || ''}
                                                                     onChange={(e) => handlePieceRowChange(group.id, idx, 'desc', e.target.value)}
-                                                                    placeholder="مثال: مقبض، رف، برواز، شطف..."
+                                                                    placeholder="مثال: مقبض، رف، برواز، توصيل..."
                                                                     className="piece-card-input"
                                                                 />
                                                             </div>
@@ -1475,7 +1509,7 @@ export function Calculator() {
 
             {/* Bottom Actions */}
             <div className="calculator-footer no-print">
-                <button onClick={addGroup} className="btn-add-row" title="إضافة مجموعة جديدة" aria-label="إضافة مجموعة جديدة">
+                <button onClick={addGroup} className={`btn-add-row${fabHidden ? ' fab-hidden' : ''}`} title="إضافة مجموعة جديدة" aria-label="إضافة مجموعة جديدة">
                     <Plus size={16} />
                     <span className="btn-add-row-label">إضافة مجموعة جديدة</span>
                 </button>
@@ -1523,6 +1557,28 @@ export function Calculator() {
                         <div className="customer-account-header">
                             <span className="customer-account-title">حساب العميل في السجل</span>
                             <span className="customer-account-count">{customerHistory.count} فاتورة سابقة</span>
+                        </div>
+                        <div className="account-sum">
+                            <div className="account-sum-row">
+                                <span>الفاتورة الحالية{previousBalanceAmount > 0 ? ' (من غير الحساب القديم)' : ''}</span>
+                                <strong>{currentInvoiceOnly.toFixed(2)} ج.م</strong>
+                            </div>
+                            <div className="account-sum-row">
+                                <span>+ الفواتير المسجلة ({customerHistory.count})</span>
+                                <strong>{customerHistory.total.toFixed(2)} ج.م</strong>
+                            </div>
+                            <div className="account-sum-row account-sum-total">
+                                <span>= المجموع الكلي</span>
+                                <strong>{combinedTotal.toFixed(2)} ج.م</strong>
+                            </div>
+                            <div className="account-sum-row account-sum-paid">
+                                <span>− المدفوع (عربون ودفعات الفاتورة الحالية + المسجل)</span>
+                                <strong>{combinedPaid.toFixed(2)} ج.م</strong>
+                            </div>
+                            <div className="account-sum-row account-sum-due">
+                                <span>= المتبقي الكلي على العميل</span>
+                                <strong>{customerGrandRemaining.toFixed(2)} ج.م</strong>
+                            </div>
                         </div>
                         <div className="customer-account-grid">
                             <div className="customer-account-item">

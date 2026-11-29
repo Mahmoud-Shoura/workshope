@@ -3,8 +3,8 @@ import { useGlassStore } from '../../hooks/useGlassStore';
 import './LoginPage.css';
 
 export function LoginPage() {
-    const { loginUser, registerUser, createWorkshop, currentUser, activeWorkshop, loading: storeLoading } = useGlassStore();
-    const [mode, setMode] = useState('login'); // 'login' | 'register' | 'create_workshop'
+    const { loginUser, registerUser, resetPassword, createWorkshop, currentUser, activeWorkshop, loading: storeLoading } = useGlassStore();
+    const [mode, setMode] = useState('login'); // 'login' | 'register' | 'create_workshop' | 'forgot'
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
@@ -21,6 +21,21 @@ export function LoginPage() {
         setLoading(true);
 
         try {
+            if (mode === 'forgot') {
+                if (!email.trim()) {
+                    setError('برجاء إدخال البريد الإلكتروني');
+                    setLoading(false);
+                    return;
+                }
+                const result = await resetPassword(email.trim());
+                if (!result?.success) {
+                    setError(result?.error || 'حدث خطأ غير متوقع');
+                } else {
+                    setInfo('لو البريد ده مسجل عندنا، هيوصلك لينك إعادة تعيين كلمة السر خلال دقائق. اتفقد بريدك.');
+                }
+                setLoading(false);
+                return;
+            }
             if (mode === 'register') {
                 if (!email.trim() || !password) {
                     setError('برجاء ملء جميع الحقول');
@@ -109,7 +124,7 @@ export function LoginPage() {
                     <p className="login-brand-sub">نظام إدارة الطلبات والحسابات</p>
                 </div>
 
-                {mode !== 'create_workshop' && (
+                {mode !== 'create_workshop' && mode !== 'forgot' && (
                     <div className="login-tabs">
                         <button
                             className={`login-tab ${mode === 'login' ? 'active' : ''}`}
@@ -129,7 +144,22 @@ export function LoginPage() {
                 )}
 
                 <form className="login-form" onSubmit={handleSubmit} autoComplete="off">
-                    {mode === 'create_workshop' ? (
+                    {mode === 'forgot' ? (
+                        <div className="login-field">
+                            <label>البريد الإلكتروني لحسابك</label>
+                            <div className="login-input-wrapper">
+                                <span className="login-input-icon">📧</span>
+                                <input
+                                    type="email"
+                                    value={email}
+                                    onChange={e => setEmail(e.target.value)}
+                                    placeholder="yourname@example.com"
+                                    autoFocus
+                                    autoComplete="email"
+                                />
+                            </div>
+                        </div>
+                    ) : mode === 'create_workshop' ? (
                         <div className="login-field">
                             <label>اسم ورشتك الجديدة</label>
                             <div className="login-input-wrapper">
@@ -219,6 +249,8 @@ export function LoginPage() {
                     >
                         {loading ? (
                             <span className="login-spinner" />
+                        ) : mode === 'forgot' ? (
+                            'إرسال لينك إعادة التعيين →'
                         ) : mode === 'login' ? (
                             'دخول →'
                         ) : mode === 'register' ? (
@@ -229,9 +261,20 @@ export function LoginPage() {
                     </button>
                 </form>
 
+                {mode === 'login' && (
+                    <p className="login-footer-text">
+                        <button
+                            type="button"
+                            className="login-switch-link"
+                            onClick={() => { setMode('forgot'); setError(''); setInfo(''); }}
+                        >
+                            نسيت كلمة السر؟
+                        </button>
+                    </p>
+                )}
                 {mode !== 'create_workshop' && (
                     <p className="login-footer-text">
-                        {mode === 'login' ? 'ليس لديك حساب؟ ' : 'لديك حساب بالفعل؟ '}
+                        {mode === 'forgot' ? 'اتذكرتها؟ ' : mode === 'login' ? 'ليس لديك حساب؟ ' : 'لديك حساب بالفعل؟ '}
                         <button
                             type="button"
                             className="login-switch-link"

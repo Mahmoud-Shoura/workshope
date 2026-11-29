@@ -539,3 +539,327 @@
     margin-top: 5px;
 }
 
+
+/* Confirm Payment Dialog */
+.confirm-pay-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1100;
+    padding: 16px;
+}
+
+.confirm-pay-dialog {
+    background: var(--card-bg, #fff);
+    color: var(--text-color, #1f2937);
+    border-radius: 14px;
+    padding: 24px;
+    width: 100%;
+    max-width: 420px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+}
+
+.confirm-pay-dialog h3 {
+    margin-top: 0;
+    margin-bottom: 14px;
+}
+
+.confirm-pay-details p {
+    margin: 6px 0;
+    font-size: 14px;
+}
+
+.confirm-pay-plan {
+    margin-top: 12px;
+    font-size: 14px;
+}
+
+.confirm-pay-plan-picker {
+    margin-top: 12px;
+}
+
+.confirm-pay-plan-picker select {
+    width: 100%;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border-color, #e5e7eb);
+    background: var(--card-bg, #fff);
+    color: var(--text-color, #1f2937);
+    margin-top: 6px;
+    font-size: 14px;
+}
+
+.confirm-pay-warning {
+    color: #d97706;
+    font-size: 13px;
+    margin: 0;
+}
+
+.confirm-pay-enddate {
+    margin-top: 12px;
+    padding: 10px;
+    border-radius: 8px;
+    background: rgba(22, 163, 74, 0.1);
+    color: #16a34a;
+    font-size: 14px;
+}
+
+.confirm-pay-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.btn-approve-confirm {
+    flex: 1;
+    padding: 12px;
+    border: none;
+    border-radius: 8px;
+    background: #16a34a;
+    color: #fff;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.btn-approve-confirm:disabled {
+    background: var(--border-color, #d1d5db);
+    cursor: not-allowed;
+}
+
+.btn-cancel-dialog {
+    padding: 12px 18px;
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-color, #1f2937);
+    font-size: 14px;
+    cursor: pointer;
+}
+
+/* ═════════ دعوات الأعضاء (المرحلة الرابعة) ═════════ */
+.invitations-missing-box {
+    margin-top: 16px;
+    padding: 16px 18px;
+    background: var(--card-bg, #fff);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    color: var(--text-color);
+}
+
+.invitations-missing-box h4 {
+    margin: 0 0 8px;
+    font-size: 15px;
+    color: #d97706;
+}
+
+.invitations-missing-box p {
+    margin: 0 0 8px;
+    font-size: 13px;
+    line-height: 1.8;
+}
+
+.invitations-missing-box ol {
+    margin: 0 0 8px;
+    padding-inline-start: 20px;
+    font-size: 13px;
+    line-height: 2;
+}
+
+.invitations-missing-file {
+    display: inline-block;
+    margin: 0 4px;
+    padding: 1px 6px;
+    background: var(--table-header-bg);
+    border-radius: 5px;
+    font-size: 11px;
+    font-family: monospace;
+}
+
+.invitations-missing-note {
+    font-size: 12px !important;
+    opacity: 0.7;
+}
+
+.invitations-list {
+    margin-bottom: 18px;
+}
+
+.no-invitations-text {
+    font-size: 13px;
+    opacity: 0.7;
+    margin: 4px 0 0;
+}
+
+.btn-revoke {
+    padding: 5px 12px;
+    background: rgba(239, 68, 68, 0.1);
+    color: #dc2626;
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+}
+
+.btn-revoke:hover {
+    background: #dc2626;
+    color: #fff;
+}
+
+.member-role-select {
+    width: auto;
+    min-width: 110px;
+    padding: 5px 8px;
+    font-size: 13px;
+}
+
+.btn-remove-member {
+    padding: 5px 12px;
+    background: transparent;
+    color: #dc2626;
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+}
+
+.btn-remove-member:hover {
+    background: #dc2626;
+    color: #fff;
+}
+
+.self-hint {
+    font-size: 12px;
+    opacity: 0.6;
+}
+
+/* صفوف الفريق: تلتف على الموبايل بدل الجداول عشان كل زرار يبقى ظاهر */
+.team-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.team-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    background: var(--card-bg, #fff);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    font-size: 13px;
+    color: var(--text-color);
+}
+
+.team-row-email {
+    flex: 1 1 200px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: right;
+}
+
+.team-row-meta {
+    font-size: 12px;
+    opacity: 0.8;
+    white-space: nowrap;
+}
+
+/* ═════════ بطاقة بيانات الاشتراك (المرحلة الخامسة) ═════════ */
+.subs-card {
+    margin-top: 24px;
+}
+
+.subs-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.subs-row {
+    padding: 14px 16px;
+    background: var(--card-bg, #fff);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+}
+
+.subs-row.near {
+    border-color: rgba(217, 119, 6, 0.5);
+}
+
+.subs-row.expired {
+    border-color: rgba(239, 68, 68, 0.45);
+}
+
+.subs-row-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.subs-row-name {
+    font-size: 15px;
+    color: var(--text-color);
+}
+
+.subs-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.subs-warn-badge {
+    padding: 3px 10px;
+    background: rgba(217, 119, 6, 0.12);
+    color: #d97706;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.subs-row-dates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+    font-size: 13px;
+    color: var(--text-color);
+}
+
+.subs-row-dates label {
+    font-weight: 600;
+    opacity: 0.75;
+    margin-inline-end: 4px;
+}
+
+.subs-row-dates .subs-days {
+    font-weight: 700;
+}
+
+.subs-row.expired .subs-days {
+    color: #dc2626;
+}
+
+.subs-row.near .subs-days {
+    color: #d97706;
+}
+
+.subs-none {
+    font-size: 13px;
+    opacity: 0.7;
+    margin: 0;
+}

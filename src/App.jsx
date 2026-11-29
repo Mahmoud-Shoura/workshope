@@ -6,6 +6,9 @@ import { History } from './components/History/History';
 import { Settings } from './components/Settings/Settings';
 import { Dashboard } from './components/Dashboard/Dashboard';
 import { TodoLog } from './components/TodoLog/TodoLog';
+import { DebtBook } from './components/DebtBook/DebtBook';
+import { CuttingOptimizer } from './components/CuttingOptimizer/CuttingOptimizer';
+import { Inventory } from './components/Inventory/Inventory';
 import { ThemeProvider } from './components/ThemeProvider/ThemeProvider';
 import { LoginPage } from './components/LoginPage/LoginPage';
 import { LandingPage } from './components/LandingPage/LandingPage';
@@ -14,7 +17,7 @@ import { useGlassStore, GlassStoreProvider } from './hooks/useGlassStore';
 
 // Inner app that has access to the store
 function AppContent() {
-  const { currentUser, subscription, loading } = useGlassStore();
+  const { currentUser, subscription, loading, invitesAccepted, clearInvitesAccepted } = useGlassStore();
   const [showAuth, setShowAuth] = useState(false);
   const wasLoggedIn = useRef(false);
 
@@ -28,7 +31,7 @@ function AppContent() {
     }
   }, [currentUser]);
 
-  const VALID_VIEWS = ['dashboard', 'calculator', 'inventory', 'history', 'todos', 'settings'];
+  const VALID_VIEWS = ['dashboard', 'calculator', 'cutting', 'inventory', 'stock', 'history', 'debts', 'todos', 'settings'];
 
   const getInitialView = () => {
     const hash = window.location.hash.replace('#', '');
@@ -92,14 +95,54 @@ function AppContent() {
   }
 
   return (
+    <>
+      {invitesAccepted > 0 && (
+        <div style={{
+          position: 'fixed',
+          top: '12px',
+          insetInlineStart: '50%',
+          transform: 'translateX(50%)',
+          zIndex: 2000,
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px',
+          background: '#16a34a',
+          color: '#fff',
+          padding: '10px 18px',
+          borderRadius: '10px',
+          boxShadow: '0 6px 24px rgba(0,0,0,0.25)',
+          fontSize: '14px',
+          fontWeight: 600,
+        }}>
+          <span>تم قبول دعوتك وانضممت للورشة بنجاح.</span>
+          <button
+            onClick={clearInvitesAccepted}
+            style={{
+              background: 'rgba(255,255,255,0.2)',
+              color: '#fff',
+              border: 'none',
+              borderRadius: '6px',
+              padding: '4px 12px',
+              cursor: 'pointer',
+              fontWeight: 600,
+            }}
+          >
+            حسناً
+          </button>
+        </div>
+      )}
     <Layout currentView={currentView} onViewChange={handleViewChange}>
       {currentView === 'dashboard' && <Dashboard onViewChange={handleViewChange} />}
       {currentView === 'calculator' && <Calculator />}
       {currentView === 'inventory' && <GlassTypeManager />}
+      {currentView === 'stock' && <Inventory />}
       {currentView === 'history' && <History onViewChange={handleViewChange} />}
+      {currentView === 'debts' && <DebtBook />}
+      {currentView === 'cutting' && <CuttingOptimizer />}
       {currentView === 'todos' && <TodoLog onViewChange={handleViewChange} />}
       {currentView === 'settings' && <Settings />}
     </Layout>
+    </>
   );
 }
 

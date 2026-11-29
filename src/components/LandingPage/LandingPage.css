@@ -101,9 +101,10 @@
 }
 
 .landing-title {
-    font-size: 3.5rem;
+    font-size: clamp(1.9rem, 6vw, 3.5rem);
     font-weight: 900;
     line-height: 1.2;
+    overflow-wrap: break-word;
 }
 
 .text-gradient {
@@ -134,6 +135,7 @@
 @media (max-width: 968px) {
     .landing-cta-group {
         justify-content: center;
+        flex-wrap: wrap;
     }
 }
 

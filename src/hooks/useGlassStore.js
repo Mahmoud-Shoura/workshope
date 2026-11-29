@@ -76,6 +76,7 @@ const DEFAULT_PRINT_SETTINGS = {
 function useGlassStoreInternal() {
     const [currentUser, setCurrentUser] = useState(null);
     const [activeWorkshop, setActiveWorkshop] = useState(null);
+    const [userWorkshops, setUserWorkshops] = useState([]);
     const [userRole, setUserRole] = useState(null);
     const [subscription, setSubscription] = useState(null);
 
@@ -90,8 +91,87 @@ function useGlassStoreInternal() {
     // يمنع تحميل نفس بيانات المستخدم أكتر من مرة
     const loadedUserRef = useRef(null);
 
+    // دعوات الانضمام المقبولة بعد تسجيل الدخول (بتظهر تأكيد للمستخدم)
+    const [invitesAccepted, setInvitesAccepted] = useState(0);
+    const acceptInvitesCheckedRef = useRef(false);
+
+    // مفتاح التخزين المحلي لآخر ورشة اختارها المستخدم
+    const ACTIVE_WORKSHOP_KEY = 'active_workshop_id';
+
+    // تحميل بيانات ورشة واحدة فقط: الاشتراك + الأصناف + الأزرار + الطلبات + إعدادات الطباعة
+    const loadWorkshopScopedData = async (wId, user) => {
+        // 2. Fetch Subscription details
+        const { data: subData, error: subError } = await supabase
+            .from('subscriptions')
+            .select('*')
+            .eq('workshop_id', wId)
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+        if (subError) throw subError;
+
+        // VIP / Admin emails list for lifetime trial access
+        const VIP_EMAILS = ['mahmoudhameidshoura@gmail.com'];
+        const userEmail = user?.email;
+        const isVipUser = userEmail && VIP_EMAILS.includes(userEmail.toLowerCase());
+
+        if (isVipUser) {
+            setSubscription({
+                id: subData?.id || 'vip-lifetime-sub',
+                workshop_id: wId,
+                plan_id: 'lifetime',
+                status: 'active',
+                end_date: '2099-12-31T23:59:59.000Z',
+                created_at: subData?.created_at || new Date().toISOString()
+            });
+        } else if (subData) {
+            const now = new Date();
+            const endDate = new Date(subData.end_date);
+            if (now > endDate && subData.status !== 'expired') {
+                // Automatically mark as expired if end date passed
+                const { data: updatedSub, error: updateError } = await supabase
+                    .from('subscriptions')
+                    .update({ status: 'expired' })
+                    .eq('id', subData.id)
+                    .select()
+                    .single();
+                if (!updateError && updatedSub) {
+                    setSubscription(updatedSub);
+                } else {
+                    setSubscription(subData);
+                }
+            } else {
+                setSubscription(subData);
+            }
+        } else {
+            setSubscription(null);
+        }
+
+        // 3. Fetch app data
+        const [
+            { data: types },
+            { data: buttons },
+            { data: dbOrders },
+            { data: print }
+        ] = await Promise.all([
+            supabase.from('glass_types').select('*').eq('workshop_id', wId),
+            supabase.from('custom_buttons').select('*').eq('workshop_id', wId),
+            supabase.from('orders').select('*').eq('workshop_id', wId).order('date', { ascending: false }),
+            supabase.from('print_settings').select('*').eq('workshop_id', wId).maybeSingle()
+        ]);
+
+        setGlassTypes(types || []);
+        setCustomButtons(buttons || []);
+        const rawOrders = dbOrders || [];
+        const normalizedOrders = rawOrders.map((o, idx) => normalizeOrder(o, idx, rawOrders.length));
+        setOrders(normalizedOrders);
+        // رجّع الافتراضي الأول عشان إعدادات ورشة ما تفضلش ظاهرة في ورشة تانية
+        setPrintSettings(print || DEFAULT_PRINT_SETTINGS);
+    };
+
     // Load workshop data
-    const loadWorkshopData = async (user, force = false) => {
+    const loadWorkshopData = async (user, force = false, preferredWorkshopId = null) => {
         if (!user) return;
         if (!force && loadedUserRef.current === user.id) return; // منع التكرار
         loadedUserRef.current = user.id;
@@ -101,17 +181,40 @@ function useGlassStoreInternal() {
             setLoading(true);
             setError(null);
 
-            // 1. Get workshop membership
-            const { data: membership, error: memError } = await supabase
+            // 0. قبول أي دعوات انضمام معلقة مرتبطة بإيميل المستخدم (مرة واحدة في الجلسة)
+            // لو الـ function مش موجودة (migration لسه متشغلش) بنكمّل عادي من غير ما نبوظ الدخول
+            if (!acceptInvitesCheckedRef.current) {
+                acceptInvitesCheckedRef.current = true;
+                try {
+                    const { data: acceptedCount, error: rpcError } = await supabase.rpc('accept_my_invitations');
+                    if (!rpcError && Number(acceptedCount) > 0) {
+                        setInvitesAccepted(Number(acceptedCount));
+                        // أعد التحميل عشان العضوية الجديدة تظهر
+                        await loadWorkshopData(user, true);
+                        return;
+                    }
+                } catch {
+                    // الدالة غير موجودة بعد - تجاهل وكمّل
+                }
+            }
+
+            // 1. Get ALL workshop memberships for this user
+            const { data: memberships, error: memError } = await supabase
                 .from('workshop_members')
                 .select('workshop_id, role, workshops(name)')
                 .eq('user_id', userId)
-                .limit(1)
-                .maybeSingle();
+                .order('created_at', { ascending: true });
 
             if (memError) throw memError;
 
-            if (!membership?.workshop_id) {
+            const list = (memberships || []).map(m => ({
+                workshop_id: m.workshop_id,
+                name: m.workshops?.name,
+                role: m.role,
+            }));
+            setUserWorkshops(list);
+
+            if (list.length === 0) {
                 // No workshop found yet
                 console.log('No workshop found for user, waiting for workshop creation');
                 setActiveWorkshop(null);
@@ -119,79 +222,27 @@ function useGlassStoreInternal() {
                 setSubscription(null);
                 setGlassTypes([]);
                 setCustomButtons([]);
+                setOrders([]);
+                setPrintSettings(DEFAULT_PRINT_SETTINGS);
                 setLoading(false);
                 return;
             }
 
-            const wId = membership.workshop_id;
-            setActiveWorkshop({ id: wId, name: membership.workshops?.name });
-            setUserRole(membership.role);
+            // اختيار الورشة النشطة: المطلوبة صراحة، وإلا المخزنة محلياً لو لسه عضوية
+            // صالحة، وإلا أول عضوية
+            let storedId = null;
+            try { storedId = localStorage.getItem(ACTIVE_WORKSHOP_KEY); } catch { /* تجاهل */ }
+            const chosen =
+                (preferredWorkshopId && list.find(w => w.workshop_id === preferredWorkshopId)) ||
+                (storedId && list.find(w => w.workshop_id === storedId)) ||
+                list[0];
 
-            // 2. Fetch Subscription details
-            const { data: subData, error: subError } = await supabase
-                .from('subscriptions')
-                .select('*')
-                .eq('workshop_id', wId)
-                .order('created_at', { ascending: false })
-                .limit(1)
-                .maybeSingle();
+            try { localStorage.setItem(ACTIVE_WORKSHOP_KEY, chosen.workshop_id); } catch { /* تجاهل */ }
 
-            if (subError) throw subError;
+            setActiveWorkshop({ id: chosen.workshop_id, name: chosen.name });
+            setUserRole(chosen.role);
 
-            // VIP / Admin emails list for lifetime trial access
-            const VIP_EMAILS = ['mahmoudhameidshoura@gmail.com'];
-            const userEmail = user.email;
-            const isVipUser = userEmail && VIP_EMAILS.includes(userEmail.toLowerCase());
-
-            if (isVipUser) {
-                setSubscription({
-                    id: subData?.id || 'vip-lifetime-sub',
-                    workshop_id: wId,
-                    plan_id: 'lifetime',
-                    status: 'active',
-                    end_date: '2099-12-31T23:59:59.000Z',
-                    created_at: subData?.created_at || new Date().toISOString()
-                });
-            } else if (subData) {
-                const now = new Date();
-                const endDate = new Date(subData.end_date);
-                if (now > endDate && subData.status !== 'expired') {
-                    // Automatically mark as expired if end date passed
-                    const { data: updatedSub, error: updateError } = await supabase
-                        .from('subscriptions')
-                        .update({ status: 'expired' })
-                        .eq('id', subData.id)
-                        .select()
-                        .single();
-                    if (!updateError && updatedSub) {
-                        setSubscription(updatedSub);
-                    } else {
-                        setSubscription(subData);
-                    }
-                } else {
-                    setSubscription(subData);
-                }
-            }
-
-            // 3. Fetch app data
-            const [
-                { data: types },
-                { data: buttons },
-                { data: dbOrders },
-                { data: print }
-            ] = await Promise.all([
-                supabase.from('glass_types').select('*').eq('workshop_id', wId),
-                supabase.from('custom_buttons').select('*').eq('workshop_id', wId),
-                supabase.from('orders').select('*').eq('workshop_id', wId).order('date', { ascending: false }),
-                supabase.from('print_settings').select('*').eq('workshop_id', wId).maybeSingle()
-            ]);
-
-            setGlassTypes(types || []);
-            setCustomButtons(buttons || []);
-            const rawOrders = dbOrders || [];
-            const normalizedOrders = rawOrders.map((o, idx) => normalizeOrder(o, idx, rawOrders.length));
-            setOrders(normalizedOrders);
-            if (print) setPrintSettings(print);
+            await loadWorkshopScopedData(chosen.workshop_id, user);
 
         } catch (err) {
             console.error('Error loading workshop details:', err);
@@ -265,9 +316,9 @@ function useGlassStoreInternal() {
                 DEFAULT_CUSTOM_BUTTONS.map(b => ({ ...b, workshop_id: wId }))
             );
 
-            // Reload everything for this user - critical step
+            // Reload everything for this user and switch to the new workshop
             if (currentUser) {
-                await loadWorkshopData(currentUser, true);
+                await loadWorkshopData(currentUser, true, wId);
             }
             return { success: true };
         } catch (err) {
@@ -606,6 +657,18 @@ function useGlassStoreInternal() {
         }
     };
 
+    const resetPassword = async (email) => {
+        try {
+            const { error } = await supabase.auth.resetPasswordForEmail(email, {
+                redirectTo: window.location.origin
+            });
+            if (error) throw error;
+            return { success: true };
+        } catch (err) {
+            return { success: false, error: err.message };
+        }
+    };
+
     const logoutUser = async () => {
         await supabase.auth.signOut();
     };
@@ -631,13 +694,17 @@ function useGlassStoreInternal() {
         if (!activeWorkshop || userRole !== 'owner') return [];
         const { data, error: pError } = await supabase
             .from('payments')
-            .select('*, subscriptions(workshop_id, workshops(name))')
+            .select('*, subscriptions(workshop_id, status, end_date, plan_id, workshops(name))')
             .eq('status', 'pending_review');
         if (pError) return [];
         return data || [];
     };
 
-    const confirmPayment = async (paymentId, action = 'confirmed') => {
+    // خطط الاشتراك: المدة بالأيام + ربط المبلغ بالخطة (نفس منطق الـ webhook)
+    const PLAN_DAYS = { weekly: 7, monthly: 30, yearly: 365 };
+    const AMOUNT_TO_PLAN = { 500: 'weekly', 1000: 'monthly', 9500: 'yearly' };
+
+    const confirmPayment = async (paymentId, action = 'confirmed', planOverride = null) => {
         try {
             // Get payment details
             const { data: payment, error: pError } = await supabase
@@ -648,37 +715,47 @@ function useGlassStoreInternal() {
 
             if (pError) throw pError;
 
-            // Update payment status
-            const { error: updatePayError } = await supabase
-                .from('payments')
-                .update({ status: action })
-                .eq('id', paymentId);
-
-            if (updatePayError) throw updatePayError;
-
             if (action === 'confirmed') {
-                // Fetch the plan duration
-                const { data: sub } = await supabase
-                    .from('subscriptions')
-                    .select('*')
-                    .eq('id', payment.subscription_id)
-                    .single();
+                // حدّد الخطة من المبلغ المدفوع فعلياً (مش افتراض 30 يوم)
+                const planId = AMOUNT_TO_PLAN[Number(payment.amount)] || planOverride;
+                const days = planId ? PLAN_DAYS[planId] : null;
+                if (!days) {
+                    return { success: false, error: 'plan_required', needsPlan: true };
+                }
 
-                let days = 30;
-                if (sub.plan_id === 'weekly') days = 7;
-                else if (sub.plan_id === 'yearly') days = 365;
+                // Update payment status
+                const { error: updatePayError } = await supabase
+                    .from('payments')
+                    .update({ status: action })
+                    .eq('id', paymentId);
 
-                // Update subscription status to active and extend end_date
+                if (updatePayError) throw updatePayError;
+
+                // كمّل من تاريخ نهاية الاشتراك الحالي لو لسه ساري (نفس سلوك الـ webhook)
+                const sub = payment.subscriptions || {};
+                const now = Date.now();
+                const currentEnd = sub.status === 'active' && sub.end_date ? new Date(sub.end_date).getTime() : 0;
+                const base = Math.max(now, currentEnd);
+
                 const { error: updateSubError } = await supabase
                     .from('subscriptions')
                     .update({
                         status: 'active',
-                        start_date: new Date().toISOString(),
-                        end_date: new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString()
+                        plan_id: planId,
+                        start_date: new Date(now).toISOString(),
+                        end_date: new Date(base + days * 24 * 60 * 60 * 1000).toISOString()
                     })
                     .eq('id', payment.subscription_id);
 
                 if (updateSubError) throw updateSubError;
+            } else {
+                // رفض الدفعة لا يغيّر الاشتراك
+                const { error: updatePayError } = await supabase
+                    .from('payments')
+                    .update({ status: action })
+                    .eq('id', paymentId);
+
+                if (updatePayError) throw updatePayError;
             }
 
             // Reload info
@@ -705,23 +782,141 @@ function useGlassStoreInternal() {
     const inviteMember = async (invitedEmail, role) => {
         if (!activeWorkshop || userRole !== 'owner') return { success: false, error: 'غير مصرح لك' };
         try {
-            // Check if user already exists in auth.users by email (simulate via DB function or try to insert to workshop_members)
-            // For now, we store invited_email and check when that user signs up.
-            // A trigger or RPC would map a new signup to any pending workshop invitations!
-            // Let's create a pending invitation
+            // الدعوة بتتسجل في جدول workshop_invitations، والمدعو بينضم فعلياً
+            // أول ما يسجل دخوله عن طريق الدالة accept_my_invitations()
             const { error } = await supabase
-                .from('workshop_members')
+                .from('workshop_invitations')
                 .insert({
                     workshop_id: activeWorkshop.id,
-                    invited_email: invitedEmail.toLowerCase(),
+                    email: invitedEmail.toLowerCase().trim(),
                     role: role,
-                    // If the user already exists, we will link it, but for simplicity, we insert and let them join later.
-                    // We'll query if auth user exists.
+                    invited_by: currentUser?.id || null,
                 });
             if (error) throw error;
             return { success: true };
         } catch (err) {
+            if (String(err.message || '').includes('workshop_invitations_pending') || err.code === '23505') {
+                return { success: false, error: 'فيه دعوة معلقة بالفعل لهذا البريد في ورشتك.' };
+            }
             return { success: false, error: err.message };
+        }
+    };
+
+    // قائمة الدعوات المعلقة (للمالك)
+    const getInvitations = async () => {
+        if (!activeWorkshop) return { invitations: [], error: null };
+        const { data, error } = await supabase
+            .from('workshop_invitations')
+            .select('*')
+            .eq('workshop_id', activeWorkshop.id)
+            .eq('status', 'pending')
+            .order('created_at', { ascending: false });
+        return { invitations: data || [], error };
+    };
+
+    // إلغاء دعوة معلقة
+    const revokeInvitation = async (invitationId) => {
+        try {
+            const { error } = await supabase
+                .from('workshop_invitations')
+                .update({ status: 'revoked' })
+                .eq('id', invitationId);
+            if (error) throw error;
+            return { success: true };
+        } catch (err) {
+            return { success: false, error: err.message };
+        }
+    };
+
+    // تغيير دور عضو موجود
+    const updateMemberRole = async (memberId, role) => {
+        try {
+            const { error } = await supabase
+                .from('workshop_members')
+                .update({ role })
+                .eq('id', memberId);
+            if (error) throw error;
+            return { success: true };
+        } catch (err) {
+            return { success: false, error: err.message };
+        }
+    };
+
+    // كل الورش اللي المستخدم عضو فيها مع اشتراك كل ورشة (الاشتراك على مستوى الورشة مش الفرد)
+    const getMyWorkshopsWithSubscriptions = async () => {
+        if (!currentUser) return { list: [], error: null };
+        const { data: memberships, error: memErr } = await supabase
+            .from('workshop_members')
+            .select('workshop_id, role, workshops(name)')
+            .eq('user_id', currentUser.id);
+        if (memErr) return { list: [], error: memErr };
+        const wIds = (memberships || []).map((m) => m.workshop_id);
+        let subs = [];
+        if (wIds.length > 0) {
+            const { data: subRows, error: subErr } = await supabase
+                .from('subscriptions')
+                .select('*')
+                .in('workshop_id', wIds)
+                .order('created_at', { ascending: false });
+            if (subErr) return { list: [], error: subErr };
+            subs = subRows || [];
+        }
+        const list = (memberships || []).map((m) => ({
+            workshop_id: m.workshop_id,
+            name: m.workshops?.name || 'الورشة',
+            role: m.role,
+            subscription: subs.find((s) => s.workshop_id === m.workshop_id) || null,
+        }));
+        return { list, error: null };
+    };
+
+    // إزالة عضو من الورشة
+    const removeMember = async (memberId) => {
+        try {
+            const { error } = await supabase
+                .from('workshop_members')
+                .delete()
+                .eq('id', memberId);
+            if (error) throw error;
+            return { success: true };
+        } catch (err) {
+            return { success: false, error: err.message };
+        }
+    };
+
+    // التبديل بين ورش المستخدم: بيتحقق إن الورشة من عضوياته، بيصفّي كل البيانات
+    // الحالية، وبعدين بيحمّل بيانات الورشة الجديدة فقط (مفيش تسريب بين الورش)
+    const switchWorkshop = async (workshopId) => {
+        const target = userWorkshops.find(w => w.workshop_id === workshopId);
+        if (!target) {
+            return { success: false, error: 'لست عضواً في هذه الورشة' };
+        }
+        if (activeWorkshop?.id === workshopId) {
+            return { success: true };
+        }
+
+        try { localStorage.setItem(ACTIVE_WORKSHOP_KEY, workshopId); } catch { /* تجاهل */ }
+
+        // صفّي كل بيانات الورشة الحالية قبل التحميل عشان ما يظهرش ولا صف قديم
+        setLoading(true);
+        setError(null);
+        setActiveWorkshop({ id: target.workshop_id, name: target.name });
+        setUserRole(target.role);
+        setSubscription(null);
+        setGlassTypes([]);
+        setCustomButtons([]);
+        setOrders([]);
+        setPrintSettings(DEFAULT_PRINT_SETTINGS);
+
+        try {
+            await loadWorkshopScopedData(workshopId, currentUser);
+            return { success: true };
+        } catch (err) {
+            console.error('Error switching workshop:', err);
+            setError(err.message);
+            return { success: false, error: err.message };
+        } finally {
+            setLoading(false);
         }
     };
 
@@ -730,6 +925,8 @@ function useGlassStoreInternal() {
         error,
         currentUser,
         activeWorkshop,
+        userWorkshops,
+        switchWorkshop,
         userRole,
         subscription,
         glassTypes,
@@ -750,12 +947,20 @@ function useGlassStoreInternal() {
         updatePrintSettings,
         registerUser,
         loginUser,
+        resetPassword,
         logoutUser,
         createWorkshop,
         submitPayment,
         getPendingPayments,
         confirmPayment,
         getWorkshopMembers,
-        inviteMember
+        inviteMember,
+        getInvitations,
+        revokeInvitation,
+        updateMemberRole,
+        removeMember,
+        getMyWorkshopsWithSubscriptions,
+        invitesAccepted,
+        clearInvitesAccepted: () => setInvitesAccepted(0)
     };
 }

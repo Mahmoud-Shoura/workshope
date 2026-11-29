@@ -175,7 +175,7 @@ export function GlassTypeManager() {
                                 type="text"
                                 value={formData.name}
                                 onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                                placeholder="مثال: شفاف 6 مم"
+                                placeholder="مثال: صنف أ (متر مربع)"
                                 autoFocus
                                 required
                             />

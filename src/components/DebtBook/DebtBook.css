@@ -1,0 +1,209 @@
+.debtbook-container {
+    padding: 20px;
+    max-width: 900px;
+    margin: 0 auto;
+}
+
+.debtbook-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.debtbook-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 22px;
+    margin: 0;
+    color: var(--text-color, #1f2937);
+}
+
+.debtbook-search-wrap {
+    position: relative;
+    flex: 1;
+    min-width: 200px;
+    max-width: 380px;
+}
+
+.debtbook-search-icon {
+    position: absolute;
+    inset-inline-start: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--muted-text, #9ca3af);
+    pointer-events: none;
+}
+
+.debtbook-search {
+    width: 100%;
+    padding: 10px 38px 10px 12px;
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 10px;
+    font-size: 14px;
+    background: var(--card-bg, #fff);
+    color: var(--text-color, #1f2937);
+    box-sizing: border-box;
+}
+
+.debtbook-total-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 18px;
+    margin-bottom: 16px;
+    background: var(--card-bg, #fff);
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 14px;
+    box-shadow: 0 1px 3px var(--shadow, rgba(0, 0, 0, 0.06));
+}
+
+.debtbook-total-label {
+    font-size: 13px;
+    color: var(--muted-text, #6b7280);
+}
+
+.debtbook-total-value {
+    font-size: 28px;
+    color: #c62828;
+}
+
+.debtbook-total-count {
+    font-size: 12px;
+    color: var(--muted-text, #6b7280);
+}
+
+.debtbook-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 48px 16px;
+    color: var(--muted-text, #6b7280);
+    text-align: center;
+}
+
+.debtbook-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.debtbook-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px;
+    background: var(--card-bg, #fff);
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 12px;
+    box-shadow: 0 1px 2px var(--shadow, rgba(0, 0, 0, 0.05));
+}
+
+.debtbook-row-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.debtbook-row-name {
+    font-size: 15px;
+    color: var(--text-color, #1f2937);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.debtbook-row-meta {
+    font-size: 12px;
+    color: var(--muted-text, #6b7280);
+}
+
+.debtbook-no-phone {
+    color: #d97706;
+}
+
+.debtbook-row-side {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.debtbook-row-amount {
+    font-size: 16px;
+    color: #c62828;
+}
+
+.debtbook-whatsapp-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #25d366;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    border: none;
+    cursor: pointer;
+    transition: background 0.2s ease;
+    white-space: nowrap;
+}
+
+.debtbook-whatsapp-btn:hover {
+    background: #1eb856;
+}
+
+.debtbook-whatsapp-btn.disabled {
+    background: var(--border-color, #d1d5db);
+    color: var(--muted-text, #6b7280);
+    cursor: not-allowed;
+}
+
+@media (max-width: 768px) {
+    .debtbook-container {
+        padding: 10px;
+        padding-bottom: 100px;
+    }
+
+    .debtbook-header {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .debtbook-search-wrap {
+        max-width: 100%;
+    }
+
+    .debtbook-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .debtbook-row-side {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .debtbook-whatsapp-btn {
+        flex: 1;
+        justify-content: center;
+        max-width: 170px;
+    }
+}
+
+/* dark mode: readable red */
+.dark .debtbook-total-value,
+.dark .debtbook-row-amount {
+  color: #ff6b6b;
+}

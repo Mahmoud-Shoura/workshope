@@ -1,0 +1,578 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Package, Search, Plus, Pencil, Trash2, ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, History, AlertTriangle, X } from 'lucide-react';
+import { supabase } from '../../lib/supabase';
+import { useGlassStore } from '../../hooks/useGlassStore';
+import './Inventory.css';
+
+const UNIT_LABELS = {
+    sheet: 'لوح',
+    metre: 'متر',
+    m2: 'م²',
+    piece: 'قطعة',
+    kg: 'كيلو',
+    box: 'علبة',
+};
+
+const KIND_LABELS = { in: 'وارد', out: 'صادر', adjust: 'جرد' };
+
+const MIGRATION_FILE_NAME = '20261128190000_inventory.sql';
+
+// هل الخطأ بسبب إن جداول المخزون لسه مش موجودة في قاعدة البيانات؟
+const isMissingTableError = (error) => {
+    if (!error) return false;
+    const msg = String(error.message || error.details || error.hint || '');
+    return (
+        error.code === '42P01' ||
+        error.code === 'PGRST205' ||
+        msg.includes('inventory_items') ||
+        msg.includes('inventory_movements') ||
+        msg.includes('does not exist') ||
+        msg.includes('schema cache')
+    );
+};
+
+const formatNumber = (n) => {
+    const num = Number(n || 0);
+    return num % 1 === 0 ? String(num) : num.toFixed(2);
+};
+
+export function Inventory() {
+    const { activeWorkshop, userRole, currentUser } = useGlassStore();
+    const canManage = userRole === 'owner' || userRole === 'accountant';
+
+    const [items, setItems] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [missingTables, setMissingTables] = useState(false);
+    const [loadError, setLoadError] = useState(null);
+    const [searchQuery, setSearchQuery] = useState('');
+
+    const [itemDialog, setItemDialog] = useState(null); // { mode: 'add' | 'edit', item? }
+    const [movementDialog, setMovementDialog] = useState(null); // { item }
+    const [deleteTarget, setDeleteTarget] = useState(null);
+    const [historyItem, setHistoryItem] = useState(null);
+    const [historyRows, setHistoryRows] = useState([]);
+    const [historyLoading, setHistoryLoading] = useState(false);
+    const [actionError, setActionError] = useState('');
+    const [saving, setSaving] = useState(false);
+
+    const wId = activeWorkshop?.id;
+
+    const loadItems = useCallback(async () => {
+        if (!wId) return;
+        // ملاحظة: منغيرش setLoading(true) هنا عشان تفضل كل تحديثات الحالة بعد أول await
+        const { data, error } = await supabase
+            .from('inventory_items')
+            .select('*')
+            .eq('workshop_id', wId)
+            .order('name');
+        if (error) {
+            if (isMissingTableError(error)) {
+                setMissingTables(true);
+            } else {
+                setLoadError(error.message || 'حصل خطأ أثناء تحميل المخزون.');
+            }
+            setItems([]);
+        } else {
+            setMissingTables(false);
+            setItems(data || []);
+        }
+        setLoading(false);
+    }, [wId]);
+
+    useEffect(() => {
+        // تأجيل أول تحميل خطوة واحدة عشان التحديث متبقاش متزامن جوه الـ effect
+        const t = setTimeout(loadItems, 0);
+        return () => clearTimeout(t);
+    }, [loadItems]);
+
+    const filtered = useMemo(() => {
+        const q = searchQuery.trim();
+        if (!q) return items;
+        return items.filter((it) => (it.name || '').includes(q));
+    }, [items, searchQuery]);
+
+    const totalValue = useMemo(
+        () => filtered.reduce((sum, it) => sum + Number(it.quantity || 0) * Number(it.cost_price || 0), 0),
+        [filtered]
+    );
+
+    const lowStockCount = useMemo(
+        () => items.filter((it) => Number(it.min_quantity || 0) > 0 && Number(it.quantity || 0) <= Number(it.min_quantity)).length,
+        [items]
+    );
+
+    // ---------- إضافة / تعديل صنف ----------
+    const [form, setForm] = useState({ name: '', unit: 'piece', quantity: '0', min_quantity: '0', cost_price: '0', notes: '' });
+
+    const openAddDialog = () => {
+        setForm({ name: '', unit: 'sheet', quantity: '0', min_quantity: '0', cost_price: '0', notes: '' });
+        setActionError('');
+        setItemDialog({ mode: 'add' });
+    };
+
+    const openEditDialog = (item) => {
+        setForm({
+            name: item.name || '',
+            unit: item.unit || 'piece',
+            quantity: String(item.quantity ?? 0),
+            min_quantity: String(item.min_quantity ?? 0),
+            cost_price: String(item.cost_price ?? 0),
+            notes: item.notes || '',
+        });
+        setActionError('');
+        setItemDialog({ mode: 'edit', item });
+    };
+
+    const saveItem = async () => {
+        const name = form.name.trim();
+        if (!name) {
+            setActionError('اكتب اسم الصنف.');
+            return;
+        }
+        const minQty = Number(form.min_quantity) || 0;
+        const costPrice = Number(form.cost_price) || 0;
+        const qty = Number(form.quantity) || 0;
+        if (minQty < 0 || costPrice < 0 || qty < 0) {
+            setActionError('الأرقام لازم تكون صفر أو أكتر.');
+            return;
+        }
+        setSaving(true);
+        setActionError('');
+        if (itemDialog.mode === 'add') {
+            const { data, error } = await supabase
+                .from('inventory_items')
+                .insert({
+                    workshop_id: activeWorkshop.id,
+                    name,
+                    unit: form.unit,
+                    quantity: qty,
+                    min_quantity: minQty,
+                    cost_price: costPrice,
+                    notes: form.notes.trim() || null,
+                })
+                .select()
+                .single();
+            if (error) {
+                setActionError('مش قادر أضيف الصنف: ' + (error.message || ''));
+                setSaving(false);
+                return;
+            }
+            // لو فيه رصيد افتتاحي، سجّله كحركة وارد
+            if (qty > 0 && data?.id) {
+                await supabase.from('inventory_movements').insert({
+                    workshop_id: activeWorkshop.id,
+                    item_id: data.id,
+                    kind: 'in',
+                    quantity: qty,
+                    reason: 'رصيد افتتاحي',
+                    created_by: currentUser?.id || null,
+                });
+            }
+        } else {
+            const { error } = await supabase
+                .from('inventory_items')
+                .update({
+                    name,
+                    unit: form.unit,
+                    min_quantity: minQty,
+                    cost_price: costPrice,
+                    notes: form.notes.trim() || null,
+                })
+                .eq('id', itemDialog.item.id);
+            if (error) {
+                setActionError('مش قادر أعدّل الصنف: ' + (error.message || ''));
+                setSaving(false);
+                return;
+            }
+        }
+        setSaving(false);
+        setItemDialog(null);
+        loadItems();
+    };
+
+    // ---------- حذف صنف ----------
+    const confirmDelete = async () => {
+        setSaving(true);
+        const { error } = await supabase
+            .from('inventory_items')
+            .delete()
+            .eq('id', deleteTarget.id);
+        setSaving(false);
+        if (error) {
+            setActionError('مش قادر أمسح الصنف: ' + (error.message || ''));
+            return;
+        }
+        setDeleteTarget(null);
+        loadItems();
+    };
+
+    // ---------- حركة مخزون ----------
+    const [moveForm, setMoveForm] = useState({ kind: 'in', quantity: '', reason: '' });
+
+    const openMovementDialog = (item) => {
+        setMoveForm({ kind: 'in', quantity: '', reason: '' });
+        setActionError('');
+        setMovementDialog({ item });
+    };
+
+    const saveMovement = async () => {
+        const item = movementDialog.item;
+        const q = Number(moveForm.quantity);
+        if (!q || q <= 0) {
+            setActionError(moveForm.kind === 'adjust' ? 'اكتب الكمية الفعلية بعد الجرد (صفر أو أكتر).' : 'اكتب كمية صحيحة أكبر من صفر.');
+            return;
+        }
+        const current = Number(item.quantity || 0);
+        let newQty;
+        if (moveForm.kind === 'in') newQty = current + q;
+        else if (moveForm.kind === 'out') newQty = current - q;
+        else newQty = q; // جرد: الكمية الفعلية الجديدة
+        if (newQty < 0) {
+            setActionError(`الكمية المتاحة (${formatNumber(current)}) أقل من الكمية الصادرة.`);
+            return;
+        }
+        setSaving(true);
+        setActionError('');
+        const { error: moveError } = await supabase.from('inventory_movements').insert({
+            workshop_id: activeWorkshop.id,
+            item_id: item.id,
+            kind: moveForm.kind,
+            quantity: q,
+            reason: moveForm.reason.trim() || null,
+            created_by: currentUser?.id || null,
+        });
+        if (moveError) {
+            setActionError('مش قادر أسجّل الحركة: ' + (moveError.message || ''));
+            setSaving(false);
+            return;
+        }
+        const { error: updateError } = await supabase
+            .from('inventory_items')
+            .update({ quantity: newQty })
+            .eq('id', item.id);
+        setSaving(false);
+        if (updateError) {
+            setActionError('الحركة اتسجلت بس الكمية ماتحدثتش: ' + (updateError.message || ''));
+            return;
+        }
+        setMovementDialog(null);
+        loadItems();
+    };
+
+    // ---------- سجل حركات صنف ----------
+    const openHistory = async (item) => {
+        setHistoryItem(item);
+        setHistoryRows([]);
+        setHistoryLoading(true);
+        const { data, error } = await supabase
+            .from('inventory_movements')
+            .select('*')
+            .eq('item_id', item.id)
+            .order('created_at', { ascending: false })
+            .limit(100);
+        setHistoryLoading(false);
+        if (!error) setHistoryRows(data || []);
+    };
+
+    // ---------- حالة الجداول غير الموجودة ----------
+    if (missingTables) {
+        return (
+            <div className="inv-container">
+                <div className="inv-missing-box">
+                    <AlertTriangle size={44} />
+                    <h3>جداول المخزون لسه مش متظبطة في قاعدة البيانات</h3>
+                    <p>
+                        عشان صفحة المخزون تشتغل، لازم تشغّل ملف الإعداد
+                        <span className="inv-missing-file" dir="ltr">{MIGRATION_FILE_NAME}</span>
+                        مرة واحدة بس في Supabase:
+                    </p>
+                    <ol className="inv-missing-steps">
+                        <li>افتح لوحة تحكم Supabase بتاعتك وادخل على <strong>SQL Editor</strong>.</li>
+                        <li>افتح ملف <span dir="ltr">{MIGRATION_FILE_NAME}</span> من فولدر <span dir="ltr">supabase/migrations</span> وانسخ كل اللي فيه.</li>
+                        <li>الصقه في الـ SQL Editor واضغط <strong>Run</strong>.</li>
+                        <li>ارجع للصفحة دي وحدّثها.</li>
+                    </ol>
+                    <p className="inv-missing-note">الملف بيضيف جداول جديدة بس ومبيقربش من أي بيانات موجودة.</p>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="inv-container">
+            <div className="inv-header">
+                <h2 className="inv-title">
+                    <Package size={22} />
+                    المخزون
+                </h2>
+                <div className="inv-header-actions">
+                    <div className="inv-search-wrap">
+                        <Search size={18} className="inv-search-icon" />
+                        <input
+                            type="text"
+                            className="inv-search"
+                            placeholder="ابحث باسم الصنف..."
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                        />
+                    </div>
+                    {canManage && (
+                        <button className="inv-add-btn" onClick={openAddDialog}>
+                            <Plus size={18} />
+                            إضافة صنف
+                        </button>
+                    )}
+                </div>
+            </div>
+
+            <div className="inv-summary-row">
+                <div className="inv-total-card">
+                    <span className="inv-total-label">قيمة المخزون الإجمالية</span>
+                    <strong className="inv-total-value">{totalValue.toFixed(2)} ج.م</strong>
+                    <span className="inv-total-count">{filtered.length} صنف</span>
+                </div>
+                {lowStockCount > 0 && (
+                    <div className="inv-lowstock-card">
+                        <AlertTriangle size={20} />
+                        <span>{lowStockCount} صنف وصلوا للحد الأدنى أو أقل منه</span>
+                    </div>
+                )}
+            </div>
+
+            {loading ? (
+                <div className="inv-empty">
+                    <p>جاري تحميل المخزون...</p>
+                </div>
+            ) : loadError ? (
+                <div className="inv-empty">
+                    <AlertTriangle size={40} />
+                    <p>{loadError}</p>
+                </div>
+            ) : filtered.length === 0 ? (
+                <div className="inv-empty">
+                    <Package size={40} />
+                    <p>{searchQuery ? 'لا توجد نتائج مطابقة للبحث.' : 'المخزون فاضي لسه. ابدأ بإضافة أول صنف.'}</p>
+                </div>
+            ) : (
+                <div className="inv-list">
+                    {filtered.map((it) => {
+                        const qty = Number(it.quantity || 0);
+                        const minQty = Number(it.min_quantity || 0);
+                        const isLow = minQty > 0 && qty <= minQty;
+                        const value = qty * Number(it.cost_price || 0);
+                        return (
+                            <div
+                                key={it.id}
+                                className={`inv-row ${isLow ? 'low' : ''}`}
+                                onClick={() => openHistory(it)}
+                                role="button"
+                                tabIndex={0}
+                                onKeyDown={(e) => { if (e.key === 'Enter') openHistory(it); }}
+                                title="اضغط لعرض سجل الحركات"
+                            >
+                                <div className="inv-row-info">
+                                    <strong className="inv-row-name">
+                                        {it.name}
+                                        {isLow && (
+                                            <span className="inv-low-badge">
+                                                <AlertTriangle size={13} />
+                                                مخزون منخفض
+                                            </span>
+                                        )}
+                                    </strong>
+                                    <span className="inv-row-meta">
+                                        الحد الأدنى: {formatNumber(minQty)} {UNIT_LABELS[it.unit] || it.unit}
+                                        {it.notes ? ` • ${it.notes}` : ''}
+                                    </span>
+                                </div>
+                                <div className="inv-row-nums">
+                                    <div className="inv-row-qty">
+                                        <strong>{formatNumber(qty)}</strong>
+                                        <span>{UNIT_LABELS[it.unit] || it.unit}</span>
+                                    </div>
+                                    <div className="inv-row-value">
+                                        <strong>{value.toFixed(2)}</strong>
+                                        <span>ج.م</span>
+                                    </div>
+                                </div>
+                                {canManage && (
+                                    <div className="inv-row-actions" onClick={(e) => e.stopPropagation()}>
+                                        <button className="inv-icon-btn move" onClick={() => openMovementDialog(it)} title="تسجيل حركة (وارد/صادر/جرد)">
+                                            <ArrowDownToLine size={16} />
+                                        </button>
+                                        <button className="inv-icon-btn edit" onClick={() => openEditDialog(it)} title="تعديل الصنف">
+                                            <Pencil size={16} />
+                                        </button>
+                                        <button className="inv-icon-btn delete" onClick={() => { setActionError(''); setDeleteTarget(it); }} title="مسح الصنف">
+                                            <Trash2 size={16} />
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+
+            {/* دايالوج إضافة / تعديل صنف */}
+            {itemDialog && (
+                <div className="inv-modal-overlay" onClick={() => setItemDialog(null)}>
+                    <div className="inv-modal" onClick={(e) => e.stopPropagation()}>
+                        <div className="inv-modal-header">
+                            <h3>{itemDialog.mode === 'add' ? 'إضافة صنف جديد' : 'تعديل الصنف'}</h3>
+                            <button className="inv-modal-close" onClick={() => setItemDialog(null)}><X size={18} /></button>
+                        </div>
+                        <div className="inv-form">
+                            <label className="inv-field">
+                                <span>اسم الصنف</span>
+                                <input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="مثال: زجاج 6مم / لوح خشب / قماش" />
+                            </label>
+                            <label className="inv-field">
+                                <span>وحدة القياس</span>
+                                <select value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })}>
+                                    {Object.entries(UNIT_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                                </select>
+                            </label>
+                            {itemDialog.mode === 'add' && (
+                                <label className="inv-field">
+                                    <span>الكمية الافتتاحية</span>
+                                    <input type="number" min="0" step="any" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} />
+                                </label>
+                            )}
+                            <label className="inv-field">
+                                <span>الحد الأدنى (تنبيه نقص المخزون)</span>
+                                <input type="number" min="0" step="any" value={form.min_quantity} onChange={(e) => setForm({ ...form, min_quantity: e.target.value })} />
+                            </label>
+                            <label className="inv-field">
+                                <span>سعر التكلفة (ج.م)</span>
+                                <input type="number" min="0" step="any" value={form.cost_price} onChange={(e) => setForm({ ...form, cost_price: e.target.value })} />
+                            </label>
+                            <label className="inv-field">
+                                <span>ملاحظات (اختياري)</span>
+                                <input type="text" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+                            </label>
+                            {actionError && <p className="inv-error">{actionError}</p>}
+                            <div className="inv-modal-actions">
+                                <button className="inv-btn-cancel" onClick={() => setItemDialog(null)}>إلغاء</button>
+                                <button className="inv-btn-save" onClick={saveItem} disabled={saving}>
+                                    {saving ? 'جاري الحفظ...' : 'حفظ'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* دايالوج حركة مخزون */}
+            {movementDialog && (
+                <div className="inv-modal-overlay" onClick={() => setMovementDialog(null)}>
+                    <div className="inv-modal" onClick={(e) => e.stopPropagation()}>
+                        <div className="inv-modal-header">
+                            <h3>حركة مخزون: {movementDialog.item.name}</h3>
+                            <button className="inv-modal-close" onClick={() => setMovementDialog(null)}><X size={18} /></button>
+                        </div>
+                        <div className="inv-form">
+                            <div className="inv-kind-row">
+                                <button
+                                    className={`inv-kind-btn in ${moveForm.kind === 'in' ? 'active' : ''}`}
+                                    onClick={() => setMoveForm({ ...moveForm, kind: 'in' })}
+                                >
+                                    <ArrowDownToLine size={16} /> وارد
+                                </button>
+                                <button
+                                    className={`inv-kind-btn out ${moveForm.kind === 'out' ? 'active' : ''}`}
+                                    onClick={() => setMoveForm({ ...moveForm, kind: 'out' })}
+                                >
+                                    <ArrowUpFromLine size={16} /> صادر
+                                </button>
+                                <button
+                                    className={`inv-kind-btn adjust ${moveForm.kind === 'adjust' ? 'active' : ''}`}
+                                    onClick={() => setMoveForm({ ...moveForm, kind: 'adjust' })}
+                                >
+                                    <ClipboardCheck size={16} /> جرد
+                                </button>
+                            </div>
+                            <p className="inv-kind-hint">
+                                {moveForm.kind === 'in' && 'الوارد بيضيف على الكمية الحالية.'}
+                                {moveForm.kind === 'out' && 'الصادر بيخصم من الكمية الحالية.'}
+                                {moveForm.kind === 'adjust' && 'الجرد بيثبّت الكمية الفعلية اللي عديتها في المخزن.'}
+                            </p>
+                            <label className="inv-field">
+                                <span>{moveForm.kind === 'adjust' ? 'الكمية الفعلية بعد الجرد' : 'الكمية'}</span>
+                                <input type="number" min="0" step="any" value={moveForm.quantity} onChange={(e) => setMoveForm({ ...moveForm, quantity: e.target.value })} />
+                            </label>
+                            <label className="inv-field">
+                                <span>السبب (اختياري)</span>
+                                <input type="text" value={moveForm.reason} onChange={(e) => setMoveForm({ ...moveForm, reason: e.target.value })} placeholder="مثال: شراء من المورد / فاتورة عميل" />
+                            </label>
+                            {actionError && <p className="inv-error">{actionError}</p>}
+                            <div className="inv-modal-actions">
+                                <button className="inv-btn-cancel" onClick={() => setMovementDialog(null)}>إلغاء</button>
+                                <button className="inv-btn-save" onClick={saveMovement} disabled={saving}>
+                                    {saving ? 'جاري التسجيل...' : 'تسجيل الحركة'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* دايالوج تأكيد المسح */}
+            {deleteTarget && (
+                <div className="inv-modal-overlay" onClick={() => setDeleteTarget(null)}>
+                    <div className="inv-modal" onClick={(e) => e.stopPropagation()}>
+                        <div className="inv-modal-header">
+                            <h3>مسح الصنف</h3>
+                            <button className="inv-modal-close" onClick={() => setDeleteTarget(null)}><X size={18} /></button>
+                        </div>
+                        <div className="inv-form">
+                            <p>متأكد إنك عايز تمسح <strong>{deleteTarget.name}</strong>؟ هيتمسح هو وسجل حركاته كله.</p>
+                            {actionError && <p className="inv-error">{actionError}</p>}
+                            <div className="inv-modal-actions">
+                                <button className="inv-btn-cancel" onClick={() => setDeleteTarget(null)}>إلغاء</button>
+                                <button className="inv-btn-delete" onClick={confirmDelete} disabled={saving}>
+                                    {saving ? 'جاري المسح...' : 'مسح نهائي'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* سجل الحركات */}
+            {historyItem && (
+                <div className="inv-modal-overlay" onClick={() => setHistoryItem(null)}>
+                    <div className="inv-modal inv-modal-wide" onClick={(e) => e.stopPropagation()}>
+                        <div className="inv-modal-header">
+                            <h3>
+                                <History size={18} />
+                                سجل حركات: {historyItem.name}
+                            </h3>
+                            <button className="inv-modal-close" onClick={() => setHistoryItem(null)}><X size={18} /></button>
+                        </div>
+                        {historyLoading ? (
+                            <p className="inv-history-empty">جاري التحميل...</p>
+                        ) : historyRows.length === 0 ? (
+                            <p className="inv-history-empty">لا توجد حركات مسجلة لهذا الصنف لسه.</p>
+                        ) : (
+                            <div className="inv-history-list">
+                                {historyRows.map((m) => (
+                                    <div key={m.id} className={`inv-history-row ${m.kind}`}>
+                                        <span className={`inv-history-kind ${m.kind}`}>{KIND_LABELS[m.kind] || m.kind}</span>
+                                        <span className="inv-history-qty" dir="ltr">
+                                            {m.kind === 'out' ? '-' : m.kind === 'in' ? '+' : '='}{formatNumber(m.quantity)}
+                                        </span>
+                                        <span className="inv-history-reason">{m.reason || '—'}</span>
+                                        <span className="inv-history-date" dir="ltr">
+                                            {new Date(m.created_at).toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric' })}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}

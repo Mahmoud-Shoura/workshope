@@ -1,0 +1,614 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Scissors, Plus, Trash2, Printer, MessageCircle, RotateCw } from 'lucide-react';
+import { useGlassStore } from '../../hooks/useGlassStore';
+import { packGuillotine, devVerifyLayout, computeStats } from '../../lib/guillotinePack';
+import { packFree, devVerifyFreeLayout } from '../../lib/freePack';
+import { shareInvoicePdf } from '../../utils/pdfShare';
+import './CuttingOptimizer.css';
+
+// مفتاح تخزين جديد خاص بشغل التقطيع (لا يمس أي مفتاح قديم)
+const JOB_KEY = 'cutting_sheet_job';
+
+const DEFAULT_JOB = {
+    unit: 'cm',
+    sheetW: '321',
+    sheetH: '225',
+    kerf: '3',
+    allowRotation: true,
+    cuttingMode: 'straight',
+    pieces: [{ id: 1, label: '', w: '', h: '', qty: '1' }],
+};
+
+function loadJob() {
+    try {
+        const raw = localStorage.getItem(JOB_KEY);
+        if (!raw) return DEFAULT_JOB;
+        const job = JSON.parse(raw);
+        if (!job || !Array.isArray(job.pieces)) return DEFAULT_JOB;
+        return { ...DEFAULT_JOB, ...job };
+    } catch {
+        return DEFAULT_JOB;
+    }
+}
+
+const toMm = (v, unit) => Math.round((parseFloat(v) || 0) * (unit === 'cm' ? 10 : 1));
+const fromMm = (mm, unit) => {
+    const v = unit === 'cm' ? mm / 10 : mm;
+    return Number.isInteger(v) ? String(v) : v.toFixed(1);
+};
+
+// لون ثابت لكل اسم قطعة
+const hueForLabel = (label) => {
+    let h = 0;
+    const s = label || 'قطعة';
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
+    return h;
+};
+
+const areaDisplay = (mm2, unit) => {
+    if (unit === 'cm') return (mm2 / 100).toFixed(1) + ' سم²';
+    return mm2.toLocaleString('en') + ' مم²';
+};
+
+export function CuttingOptimizer() {
+    const { printSettings, orders } = useGlassStore();
+
+    const [unit, setUnit] = useState(() => loadJob().unit);
+    const [sheetW, setSheetW] = useState(() => loadJob().sheetW);
+    const [sheetH, setSheetH] = useState(() => loadJob().sheetH);
+    const [kerf, setKerf] = useState(() => loadJob().kerf);
+    const [allowRotation, setAllowRotation] = useState(() => loadJob().allowRotation);
+    const [cuttingMode, setCuttingMode] = useState(() => loadJob().cuttingMode || 'straight');
+    const [pieces, setPieces] = useState(() => loadJob().pieces);
+
+    // ربط الفواتير بالتقطيع
+    const [invoiceId, setInvoiceId] = useState('');
+    const [selType, setSelType] = useState(''); // '' = كل الأصناف
+    const [jobSource, setJobSource] = useState(null); // { serial, customer, type } وقت الحساب
+
+    const [result, setResult] = useState(null); // { result, stats, sheetWmm, sheetHmm, unit }
+    const [error, setError] = useState('');
+    const [sharing, setSharing] = useState(false);
+    const resultsRef = useRef(null);
+    const printRef = useRef(null);
+    const nextId = useRef(1000);
+
+    // حفظ الشغل الحالي في localStorage (مفتاح جديد)
+    useEffect(() => {
+        try {
+            localStorage.setItem(JOB_KEY, JSON.stringify({ unit, sheetW, sheetH, kerf, allowRotation, cuttingMode, pieces }));
+        } catch { /* ignore */ }
+    }, [unit, sheetW, sheetH, kerf, allowRotation, cuttingMode, pieces]);
+
+    const orderSerial = (o) => o.serialNumber || o.serial_number || '';
+    const orderCustomer = (o) => o.customerName || o.customer_name || 'بدون اسم';
+    const invoice = (orders || []).find(o => String(o.id) === String(invoiceId)) || null;
+    // تجميع قطع الفاتورة حسب الصنف (نفس المقاس في نفس الصنف يتجمع عدده)
+    const typeGroups = React.useMemo(() => {
+        const map = new Map();
+        let skipped = 0;
+        (invoice?.items || []).forEach(it => {
+            const l = parseFloat(it.length), w = parseFloat(it.width), q = Math.floor(parseFloat(it.qty) || 0);
+            if (it.isPiece || !(l > 0) || !(w > 0) || q <= 0) { skipped += 1; return; }
+            const name = it.typeName || 'بدون صنف';
+            if (!map.has(name)) map.set(name, []);
+            const list = map.get(name);
+            const hit = list.find(x => x.l === l && x.w === w);
+            if (hit) hit.q += q; else list.push({ l, w, q });
+        });
+        return { list: [...map.entries()].map(([name, rows]) => ({ name, rows, count: rows.reduce((a, r) => a + r.q, 0) })), skipped };
+    }, [invoice]);
+
+    const loadFromInvoice = (groups, typeName) => {
+        const chosen = typeName ? groups.list.filter(g => g.name === typeName) : groups.list;
+        const rows = [];
+        chosen.forEach(g => g.rows.forEach(r => {
+            nextId.current += 1;
+            rows.push({ id: nextId.current, label: g.name, w: fromMm(Math.round(r.w * 10), unit), h: fromMm(Math.round(r.l * 10), unit), qty: String(r.q) });
+        }));
+        if (rows.length) setPieces(rows);
+        setSelType(typeName);
+        setResult(null);
+        setError('');
+    };
+
+    const pickInvoice = (id) => {
+        setInvoiceId(id);
+        const o = (orders || []).find(x => String(x.id) === String(id));
+        if (!o) { setSelType(''); return; }
+        // نحسب المجموعات من الفاتورة المختارة مباشرة
+        const map = new Map();
+        (o.items || []).forEach(it => {
+            const l = parseFloat(it.length), w = parseFloat(it.width), q = Math.floor(parseFloat(it.qty) || 0);
+            if (it.isPiece || !(l > 0) || !(w > 0) || q <= 0) return;
+            const name = it.typeName || 'بدون صنف';
+            if (!map.has(name)) map.set(name, []);
+            const list = map.get(name);
+            const hit = list.find(x => x.l === l && x.w === w);
+            if (hit) hit.q += q; else list.push({ l, w, q });
+        });
+        const groups = { list: [...map.entries()].map(([name, rows]) => ({ name, rows, count: rows.reduce((a, r) => a + r.q, 0) })) };
+        loadFromInvoice(groups, groups.list[0]?.name || '');
+    };
+
+    const switchUnit = (newUnit) => {
+        if (newUnit === unit) return;
+        const convert = (v) => {
+            const mm = toMm(v, unit);
+            return mm ? fromMm(mm, newUnit) : '';
+        };
+        setSheetW(convert(sheetW));
+        setSheetH(convert(sheetH));
+        setPieces(prev => prev.map(p => ({ ...p, w: convert(p.w), h: convert(p.h) })));
+        setUnit(newUnit);
+        setResult(null);
+    };
+
+    const updatePiece = (id, field, value) => {
+        setPieces(prev => prev.map(p => (p.id === id ? { ...p, [field]: value } : p)));
+    };
+
+    const addPiece = () => {
+        nextId.current += 1;
+        setPieces(prev => [...prev, { id: nextId.current, label: '', w: '', h: '', qty: '1' }]);
+    };
+
+    const removePiece = (id) => {
+        setPieces(prev => (prev.length > 1 ? prev.filter(p => p.id !== id) : prev));
+    };
+
+    const switchCuttingMode = (mode) => {
+        if (mode === cuttingMode) return;
+        setCuttingMode(mode);
+        setResult(null);
+    };
+
+    const handleCalculate = () => {
+        setError('');
+        const sheetWmm = toMm(sheetW, unit);
+        const sheetHmm = toMm(sheetH, unit);
+        const kerfMm = parseFloat(kerf) || 0;
+        const validPieces = pieces
+            .map(p => ({ label: (p.label || '').trim(), w: toMm(p.w, unit), h: toMm(p.h, unit), qty: Math.floor(parseFloat(p.qty) || 0) }))
+            .filter(p => p.w > 0 && p.h > 0 && p.qty > 0);
+
+        if (!(sheetWmm > 0) || !(sheetHmm > 0)) {
+            setError('برجاء إدخال أبعاد اللوح صحيحة');
+            setResult(null);
+            return;
+        }
+        if (validPieces.length === 0) {
+            setError('برجاء إدخال قطعة واحدة صحيحة على الأقل (عرض وطول وعدد)');
+            setResult(null);
+            return;
+        }
+
+        const packArgs = {
+            sheetW: sheetWmm,
+            sheetH: sheetHmm,
+            kerf: kerfMm,
+            pieces: validPieces,
+            allowRotation,
+        };
+        const packResult = cuttingMode === 'free' ? packFree(packArgs) : packGuillotine(packArgs);
+        if (packResult.error) {
+            setError(packResult.error);
+            setResult(null);
+            return;
+        }
+        // فحوصات الأمان: لا تداخل، داخل الحدود، وقابل للقطع بالجلوتين في الوضع المستقيم (dev فقط)
+        if (cuttingMode === 'free') {
+            devVerifyFreeLayout(packResult, sheetWmm, sheetHmm);
+        } else {
+            devVerifyLayout(packResult, sheetWmm, sheetHmm);
+        }
+
+        setJobSource(invoice ? { serial: orderSerial(invoice), customer: orderCustomer(invoice), type: selType } : null);
+        setResult({
+            pack: packResult,
+            stats: computeStats(packResult, sheetWmm, sheetHmm),
+            sheetWmm,
+            sheetHmm,
+            unit,
+            cuttingMode,
+        });
+    };
+
+    const handlePrint = () => window.print();
+
+    const handleShare = async () => {
+        if (!printRef.current || !result) return;
+        setSharing(true);
+        try {
+            const dateStr = new Date().toISOString().slice(0, 10);
+            await shareInvoicePdf({
+                element: printRef.current,
+                customerName: 'تقطيع ألواح',
+                phoneNumber: '',
+                serialNumber: jobSource?.serial ? `CUT-${jobSource.serial.replace('#', '')}${jobSource.type ? '-' + jobSource.type : ''}` : `CUT-${dateStr}`,
+                workshopName: printSettings?.workshop_name || 'الورشة',
+                fileNamePrefix: 'Cutting',
+                shareTitle: `تقطيع ألواح ${dateStr} - ${printSettings?.workshop_name || 'الورشة'}`,
+                shareText: `مرفق مخطط تقطيع الألواح (${result.stats.sheetCount} لوح، ${result.stats.pieceCount} قطعة) من ${printSettings?.workshop_name || 'الورشة'}`,
+            });
+        } catch (e) {
+            setError(e.message || 'فشل إنشاء ملف الـ PDF');
+        } finally {
+            setSharing(false);
+        }
+    };
+
+    const fmtDims = (wMm, hMm) => `${fromMm(wMm, unit)}×${fromMm(hMm, unit)}`;
+
+    return (
+        <div className="cutting-container">
+            {/* ═══ المدخلات ═══ */}
+            <div className="cutting-inputs-card no-print">
+                <h2 className="cutting-title">
+                    <Scissors size={22} />
+                    تقطيع الألواح
+                </h2>
+                <p className="cutting-hint">
+                    أدخل مقاس اللوح والقطع المطلوبة، والبرنامج هيرتبها على الألواح. اختار طريقة القطع المناسبة لخامتك: مستقيم للزجاج، أو حر للخشب.
+                </p>
+
+                <div className="cutting-invoice-box">
+                    <label>ربط بفاتورة (اختياري)</label>
+                    <select value={invoiceId} onChange={e => pickInvoice(e.target.value)}>
+                        <option value="">— إدخال يدوي —</option>
+                        {(orders || []).filter(o => (o.items || []).some(it => !it.isPiece && parseFloat(it.length) > 0)).map(o => (
+                            <option key={o.id} value={o.id}>
+                                {orderSerial(o) || 'فاتورة'} - {orderCustomer(o)}
+                            </option>
+                        ))}
+                    </select>
+                    {invoice && (
+                        <>
+                            <div className="cutting-type-chips">
+                                {typeGroups.list.length > 1 && (
+                                    <button type="button" className={selType === '' ? 'active' : ''} onClick={() => loadFromInvoice(typeGroups, '')}>
+                                        كل الأصناف
+                                    </button>
+                                )}
+                                {typeGroups.list.map(g => (
+                                    <button type="button" key={g.name} className={selType === g.name ? 'active' : ''} onClick={() => loadFromInvoice(typeGroups, g.name)}>
+                                        {g.name} <span>({g.count})</span>
+                                    </button>
+                                ))}
+                            </div>
+                            <p className="cutting-invoice-note">
+                                القطع اتحملت من الفاتورة (كل صنف لوحده). تقدر تعدل أي مقاس أو تضيف قطع.
+                                {typeGroups.skipped > 0 ? ` (${typeGroups.skipped} بند بالقطعة من غير مقاسات اتخطى)` : ''}
+                            </p>
+                        </>
+                    )}
+                </div>
+
+                <div className="cutting-sheet-row">
+                    <div className="cutting-field">
+                        <label>عرض اللوح</label>
+                        <input type="number" min="0" value={sheetW} onChange={e => setSheetW(e.target.value)} placeholder="321" />
+                    </div>
+                    <div className="cutting-field">
+                        <label>طول اللوح</label>
+                        <input type="number" min="0" value={sheetH} onChange={e => setSheetH(e.target.value)} placeholder="225" />
+                    </div>
+                    <div className="cutting-field">
+                        <label>وحدة القياس</label>
+                        <div className="cutting-unit-toggle">
+                            <button type="button" className={unit === 'cm' ? 'active' : ''} onClick={() => switchUnit('cm')}>سم</button>
+                            <button type="button" className={unit === 'mm' ? 'active' : ''} onClick={() => switchUnit('mm')}>مم</button>
+                        </div>
+                    </div>
+                    <div className="cutting-field">
+                        <label>فاقد القطع (مم)</label>
+                        <input type="number" min="0" value={kerf} onChange={e => setKerf(e.target.value)} placeholder="3" />
+                    </div>
+                    <div className="cutting-field cutting-field-mode">
+                        <label>طريقة القطع</label>
+                        <div className="cutting-unit-toggle">
+                            <button type="button" className={cuttingMode === 'straight' ? 'active' : ''} onClick={() => switchCuttingMode('straight')}>مستقيم (زجاج)</button>
+                            <button type="button" className={cuttingMode === 'free' ? 'active' : ''} onClick={() => switchCuttingMode('free')}>حر (خشب)</button>
+                        </div>
+                    </div>
+                </div>
+                <p className="cutting-hint cutting-mode-note">
+                    {cuttingMode === 'free'
+                        ? 'التقطيع الحر: القطع بتتوزع بأي شكل على اللوح، وممكن قطعة تتقص من داخل الفراغ اللي حوالين قطعة تانية (مناسب للخشب وألواح الـ MDF).'
+                        : 'القطع المستقيم: كل قصة خط مستقيم من الطرف للطرف زي قص الزجاج بالظبط، ومفيش قطعة بتتاخد من داخل قطعة تانية.'}
+                </p>
+
+                <label className="cutting-rotation-toggle">
+                    <input type="checkbox" checked={allowRotation} onChange={e => setAllowRotation(e.target.checked)} />
+                    <RotateCw size={16} />
+                    السماح بتدوير القطع 90 درجة
+                </label>
+
+                <div className="cutting-pieces-header">
+                    <h3>القطع المطلوبة</h3>
+                    <button type="button" className="cutting-add-piece" onClick={addPiece}>
+                        <Plus size={16} /> إضافة قطعة
+                    </button>
+                </div>
+
+                <div className="cutting-pieces-list">
+                    {pieces.map((p, idx) => (
+                        <div key={p.id} className="cutting-piece-row">
+                            <span className="cutting-piece-num">{idx + 1}</span>
+                            <input
+                                type="text"
+                                className="cutting-piece-label"
+                                placeholder="اسم القطعة (اختياري)"
+                                value={p.label}
+                                onChange={e => updatePiece(p.id, 'label', e.target.value)}
+                            />
+                            <input
+                                type="number" min="0"
+                                placeholder={`العرض (${unit === 'cm' ? 'سم' : 'مم'})`}
+                                value={p.w}
+                                onChange={e => updatePiece(p.id, 'w', e.target.value)}
+                            />
+                            <input
+                                type="number" min="0"
+                                placeholder={`الطول (${unit === 'cm' ? 'سم' : 'مم'})`}
+                                value={p.h}
+                                onChange={e => updatePiece(p.id, 'h', e.target.value)}
+                            />
+                            <input
+                                type="number" min="1"
+                                placeholder="العدد"
+                                value={p.qty}
+                                onChange={e => updatePiece(p.id, 'qty', e.target.value)}
+                            />
+                            <button type="button" className="cutting-remove-piece" onClick={() => removePiece(p.id)} title="حذف">
+                                <Trash2 size={16} />
+                            </button>
+                        </div>
+                    ))}
+                </div>
+
+                {error && <p className="cutting-error">⚠️ {error}</p>}
+
+                <button type="button" className="cutting-calc-btn" onClick={handleCalculate}>
+                    <Scissors size={18} />
+                    احسب التقطيع
+                </button>
+            </div>
+
+            {/* ═══ النتائج ═══ */}
+            {result && (
+                <div className="cutting-results" ref={resultsRef}>
+                    <div className="cutting-results-head">
+                        <h3>نتيجة التقطيع - {printSettings?.workshop_name || 'الورشة'}</h3>
+                        <p>
+                            اللوح: {fmtDims(result.sheetWmm, result.sheetHmm)} {unit === 'cm' ? 'سم' : 'مم'}
+                            {' • '}فاقد القطع: {kerf || 0} مم
+                            {allowRotation ? ' • التدوير مسموح' : ' • بدون تدوير'}
+                            {result.cuttingMode === 'free' ? ' • تقطيع حر (خشب)' : ' • قطع مستقيم (زجاج)'}
+                            {jobSource ? ` • فاتورة ${jobSource.serial} - ${jobSource.customer}${jobSource.type ? ' - ' + jobSource.type : ' - كل الأصناف'}` : ''}
+                        </p>
+                    </div>
+
+                    {/* قائمة القطع */}
+                    <div className="cutting-cutlist">
+                        <h4>قائمة القطع</h4>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>القطعة</th>
+                                    <th>المقاس ({unit === 'cm' ? 'سم' : 'مم'})</th>
+                                    <th>العدد</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {pieces
+                                    .filter(p => toMm(p.w, unit) > 0 && toMm(p.h, unit) > 0 && (parseFloat(p.qty) || 0) > 0)
+                                    .map(p => (
+                                        <tr key={p.id}>
+                                            <td>{p.label?.trim() || 'بدون اسم'}</td>
+                                            <td>{p.w}×{p.h}</td>
+                                            <td>{p.qty}</td>
+                                        </tr>
+                                    ))}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {/* الإجماليات */}
+                    <div className="cutting-totals">
+                        <div className="cutting-total-item">
+                            <span className="cutting-total-val">{result.stats.sheetCount}</span>
+                            <span className="cutting-total-label">لوح مستخدم</span>
+                        </div>
+                        <div className="cutting-total-item">
+                            <span className="cutting-total-val">{result.stats.pieceCount}</span>
+                            <span className="cutting-total-label">قطعة</span>
+                        </div>
+                        <div className="cutting-total-item">
+                            <span className="cutting-total-val">{result.stats.totalWastePct.toFixed(1)}%</span>
+                            <span className="cutting-total-label">إجمالي الهالك</span>
+                        </div>
+                    </div>
+
+                    {result.pack.unplaced.length > 0 && (
+                        <p className="cutting-error">
+                            ⚠️ {result.pack.unplaced.length} قطعة أكبر من اللوح ولم يتم وضعها - راجع مقاساتها.
+                        </p>
+                    )}
+
+                    {/* رسم كل لوح */}
+                    {result.pack.sheets.map((sheet, si) => (
+                        <div key={si} className="cutting-sheet-card">
+                            <div className="cutting-sheet-head">
+                                <strong>اللوح رقم {si + 1}</strong>
+                                <span>
+                                    {sheet.placed.length} قطعة
+                                    {' • '}مستغل: {areaDisplay(result.stats.perSheet[si].used, unit)}
+                                    {' • '}هالك: {result.stats.perSheet[si].wastePct.toFixed(1)}%
+                                </span>
+                            </div>
+                            <svg
+                                className="cutting-sheet-svg"
+                                viewBox={`0 0 ${result.sheetWmm} ${result.sheetHmm}`}
+                                preserveAspectRatio="xMidYMid meet"
+                                role="img"
+                                aria-label={`مخطط اللوح رقم ${si + 1}`}
+                            >
+                                <rect x="0" y="0" width={result.sheetWmm} height={result.sheetHmm} className="cutting-svg-bg" />
+                                {sheet.placed.map((p, pi) => {
+                                    const hue = hueForLabel(p.label);
+                                    const fontSize = Math.max(18, Math.min(p.w, p.h) / 5);
+                                    const showText = p.w > 300 && p.h > 200;
+                                    return (
+                                        <g key={pi}>
+                                            <rect
+                                                x={p.x} y={p.y} width={p.w} height={p.h}
+                                                fill={`hsl(${hue}, 65%, 82%)`}
+                                                stroke={`hsl(${hue}, 55%, 38%)`}
+                                                strokeWidth="6"
+                                            />
+                                            {showText && (
+                                                <text
+                                                    x={p.x + p.w / 2}
+                                                    y={p.y + p.h / 2}
+                                                    textAnchor="middle"
+                                                    dominantBaseline="middle"
+                                                    fontSize={fontSize}
+                                                    fill={`hsl(${hue}, 55%, 25%)`}
+                                                >
+                                                    {(p.label || 'قطعة') + (p.rotated ? ' ↻' : '')}
+                                                </text>
+                                            )}
+                                            {showText && (
+                                                <text
+                                                    x={p.x + p.w / 2}
+                                                    y={p.y + p.h / 2 + fontSize * 1.2}
+                                                    textAnchor="middle"
+                                                    dominantBaseline="middle"
+                                                    fontSize={fontSize * 0.8}
+                                                    fill={`hsl(${hue}, 45%, 35%)`}
+                                                >
+                                                    {fmtDims(p.w, p.h)}
+                                                </text>
+                                            )}
+                                        </g>
+                                    );
+                                })}
+                            </svg>
+                        </div>
+                    ))}
+
+                    <div className="cutting-results-actions no-print">
+                        <button type="button" className="cutting-action-btn print" onClick={handlePrint}>
+                            <Printer size={16} /> طباعة A4
+                        </button>
+                        <button type="button" className="cutting-action-btn whatsapp" onClick={handleShare} disabled={sharing}>
+                            <MessageCircle size={16} /> {sharing ? 'جاري تجهيز الـ PDF...' : 'مشاركة PDF واتساب'}
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* ═══ ورقة الطباعة / PDF: المقاسات + رسم التقطيع بس ═══ */}
+            {result && (() => {
+                const unitAr = unit === 'cm' ? 'سم' : 'مم';
+                const rows = pieces.filter(p => toMm(p.w, unit) > 0 && toMm(p.h, unit) > 0 && (parseFloat(p.qty) || 0) > 0);
+                const svgW = 700;
+                const FONT = "'Segoe UI', Tahoma, Arial, sans-serif";
+                return (
+                    <div className="cutting-print-sheet print-area" ref={printRef} dir="rtl"
+                        style={{ fontFamily: FONT, color: '#111', background: '#fff', direction: 'rtl' }}>
+                        {/* العنوان + جدول المقاسات كـ SVG عشان العربي يطلع سليم في الـ PDF */}
+                        {(() => {
+                            const rowH = 30;
+                            const top = 62;
+                            const hH = top + (rows.length + 1) * rowH + 6;
+                            const cols = [{ x: 700, w: 300, t: 'القطعة' }, { x: 400, w: 260, t: `المقاس (${unitAr})` }, { x: 140, w: 140, t: 'العدد' }];
+                            const colRight = [700, 400, 140];
+                            const colW = [300, 260, 140];
+                            return (
+                                <svg xmlns="http://www.w3.org/2000/svg" width={svgW} height={hH} viewBox={`0 0 ${svgW} ${hH}`}
+                                    style={{ display: 'block', maxWidth: '100%', height: 'auto', marginBottom: 14, direction: 'rtl' }}>
+                                    <text x={svgW / 2} y="22" textAnchor="middle" fontSize="20" fontWeight="700" fill="#111" fontFamily={FONT} direction="rtl">
+                                        {printSettings?.workshop_name || 'الورشة'}
+                                    </text>
+                                    <text x={svgW / 2} y="46" textAnchor="middle" fontSize="14" fill="#111" fontFamily={FONT} direction="rtl">
+                                        {`مقاس اللوح: ${fmtDims(result.sheetWmm, result.sheetHmm)} ${unitAr}`}
+                                        {result.cuttingMode === 'free' ? ' - تقطيع حر' : ' - قطع مستقيم'}
+                                        {jobSource ? ` - فاتورة ${jobSource.serial} (${jobSource.customer})${jobSource.type ? ' - ' + jobSource.type : ''}` : ''}
+                                    </text>
+                                    {[{ t: null }, ...rows].map((r, ri) => {
+                                        const y = top + ri * rowH;
+                                        const vals = ri === 0
+                                            ? cols.map(c => c.t)
+                                            : [r.label?.trim() || 'بدون اسم', `${r.w} × ${r.h}`, String(r.qty)];
+                                        return (
+                                            <g key={ri}>
+                                                {colRight.map((cr, ci) => (
+                                                    <g key={ci}>
+                                                        <rect x={cr - colW[ci]} y={y} width={colW[ci]} height={rowH}
+                                                            fill={ri === 0 ? '#eee' : '#fff'} stroke="#888" strokeWidth="1" />
+                                                        <text x={cr - colW[ci] / 2} y={y + rowH / 2} textAnchor="middle" dominantBaseline="middle"
+                                                            fontSize="15" fontWeight={ri === 0 || ci === 1 ? '700' : '400'} fill="#111" fontFamily={FONT} direction={ci === 1 ? 'ltr' : 'rtl'}>
+                                                            {vals[ci]}
+                                                        </text>
+                                                    </g>
+                                                ))}
+                                            </g>
+                                        );
+                                    })}
+                                </svg>
+                            );
+                        })()}
+                        {result.pack.sheets.map((sheet, si) => {
+                            const svgH = Math.round(svgW * result.sheetHmm / result.sheetWmm);
+                            return (
+                                <div key={si} className="pdf-sheet" style={{ marginBottom: 14, pageBreakInside: 'avoid', breakInside: 'avoid' }}>
+                                    <svg xmlns="http://www.w3.org/2000/svg" width={svgW} height="26" viewBox={`0 0 ${svgW} 26`}
+                                        style={{ display: 'block', maxWidth: '100%', height: 'auto', direction: 'rtl' }}>
+                                        <text x={svgW} y="18" textAnchor="start" fontSize="16" fontWeight="700" fill="#111" fontFamily={FONT} direction="rtl">
+                                            {`اللوح رقم ${si + 1} - ${sheet.placed.length} قطعة`}
+                                        </text>
+                                    </svg>
+                                    <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        width={svgW} height={svgH}
+                                        viewBox={`0 0 ${result.sheetWmm} ${result.sheetHmm}`}
+                                        style={{ display: 'block', maxWidth: '100%', height: 'auto', border: '1px solid #333' }}
+                                    >
+                                        <rect x="0" y="0" width={result.sheetWmm} height={result.sheetHmm} fill="#fff" />
+                                        {sheet.placed.map((p, pi) => {
+                                            const hue = hueForLabel(p.label);
+                                            const dims = fmtDims(p.w, p.h);
+                                            const name = (p.label || '').trim();
+                                            // حجم الخط يتظبط على حسب القطعة عشان النص يتحط جواها
+                                            const fs = Math.max(14, Math.min(p.h / 3, (p.w / (dims.length * 0.62)) , result.sheetWmm / 22));
+                                            const cx = p.x + p.w / 2;
+                                            const cy = p.y + p.h / 2;
+                                            return (
+                                                <g key={pi}>
+                                                    <rect x={p.x} y={p.y} width={p.w} height={p.h}
+                                                        fill={`hsl(${hue}, 60%, 88%)`} stroke="#222" strokeWidth={Math.max(2, result.sheetWmm / 400)} />
+                                                    <text x={cx} y={name ? cy - fs * 0.15 : cy} textAnchor="middle" dominantBaseline="middle"
+                                                        fontSize={fs} fontWeight="700" fill="#111" fontFamily={FONT}>
+                                                        {dims}
+                                                    </text>
+                                                    {name && p.h > fs * 2.6 && (
+                                                        <text x={cx} y={cy + fs * 1.05} textAnchor="middle" dominantBaseline="middle"
+                                                            fontSize={Math.max(10, Math.min(fs * 0.7, p.w / (name.length * 0.65)))} fill="#333" fontFamily={FONT}>
+                                                            {name}
+                                                        </text>
+                                                    )}
+                                                </g>
+                                            );
+                                        })}
+                                    </svg>
+                                </div>
+                            );
+                        })}
+                    </div>
+                );
+            })()}
+        </div>
+    );
+}

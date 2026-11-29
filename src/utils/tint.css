@@ -413,14 +413,14 @@
 /* ═════════ زرار إضافة مجموعة: على الموبايل زرار + عايم تحت شمال ═════════ */
 @media (max-width: 768px) {
     .calculator-container {
-        padding-bottom: 100px;
+        padding-bottom: 150px;
         /* مساحة عشان الزرار العايم ما يغطيش آخر الصفحة */
     }
 
     .calculator-footer .btn-add-row {
         position: fixed;
         left: 18px;
-        bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+        bottom: calc(76px + env(safe-area-inset-bottom, 0px));
         z-index: 90;
         width: 58px;
         height: 58px;
@@ -543,3 +543,44 @@
         grid-template-columns: 1fr 1fr;
     }
 }
+/* الزرار العائم يختفي لو هايغطي أزرار الحفظ/واتساب/الطباعة */
+@media (max-width: 768px) {
+    .calculator-footer .btn-add-row {
+        transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .calculator-footer .btn-add-row.fab-hidden {
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(16px);
+    }
+}
+
+/* ملخص حساب العميل: الحالية + المسجلة = الكلي */
+.account-sum {
+    border: 2px solid #1565c0;
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 10px;
+    background: var(--input-bg, #fff);
+}
+.account-sum-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    font-size: 14px;
+    border-bottom: 1px solid var(--border-color);
+}
+.account-sum-row strong { white-space: nowrap; font-size: 15px; }
+.account-sum-total { background: rgba(21, 101, 192, 0.08); font-weight: 700; }
+.account-sum-paid strong { color: #2e7d32; }
+.account-sum-due {
+    border-bottom: none;
+    background: #c62828;
+    color: #fff;
+    font-weight: 800;
+    font-size: 16px;
+}
+.account-sum-due strong { font-size: 20px; color: #fff; }

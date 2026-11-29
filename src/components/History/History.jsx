@@ -44,6 +44,25 @@ function MultiPrintModal({ orders, onClose, printSettings }) {
 
     if (!orders || orders.length === 0) return null;
 
+    // ملخص كل الفواتير المحددة (بيتحط في آخر صفحة)
+    const summaryRows = orders.map((o, i) => {
+        const total = Number(o.total_cost || o.totalCost || 0);
+        const dep = Number(o.deposit || 0);
+        const rem = o.remaining_balance !== undefined
+            ? Number(o.remaining_balance)
+            : (o.remainingBalance !== undefined ? Number(o.remainingBalance) : Math.max(0, total - dep));
+        return {
+            serial: o.serialNumber || o.serial_number || `#${i + 1}`,
+            date: o.date,
+            total,
+            paid: Math.max(0, total - rem),
+            rem,
+        };
+    });
+    const sumTotal = summaryRows.reduce((a, r) => a + r.total, 0);
+    const sumPaid = summaryRows.reduce((a, r) => a + r.paid, 0);
+    const sumRem = summaryRows.reduce((a, r) => a + r.rem, 0);
+
     const handlePrint = () => window.print();
 
     const handleSharePdf = async () => {
@@ -67,7 +86,8 @@ function MultiPrintModal({ orders, onClose, printSettings }) {
                 customerName,
                 phoneNumber,
                 serialNumber: serials || `${orders.length}_فواتير`,
-                workshopName: printSettings?.workshop_name || 'الورشة'
+                workshopName: printSettings?.workshop_name || 'الورشة',
+                shareText: `مرفق كشف حساب الفواتير ${serials} (${customerName})\nالإجمالي الكلي: ${sumTotal.toFixed(2)} ج.م | المدفوع: ${sumPaid.toFixed(2)} ج.م | المتبقي: ${sumRem.toFixed(2)} ج.م`
             });
         } catch (err) {
             console.error('Multi share PDF error:', err);
@@ -123,7 +143,7 @@ function MultiPrintModal({ orders, onClose, printSettings }) {
                         const adjustments = (order.adjustments || []).filter(a => a.id !== PREV_BALANCE_ID);
 
                         return (
-                            <div key={order.id} className={`multi-print-page ${pageIdx > 0 ? 'page-break-before' : ''}`}>
+                            <div key={order.id} className="multi-print-page pdf-sheet">
                                 {/* Title */}
                                 <div className="mp-title">
                                     <h2>{workshopName}</h2>
@@ -219,6 +239,46 @@ function MultiPrintModal({ orders, onClose, printSettings }) {
                             </div>
                         );
                     })}
+
+                    {/* آخر صفحة: المجموع الكلي لكل الفواتير */}
+                    {orders.length > 1 && (
+                        <div className="multi-print-page pdf-sheet mp-final-page">
+                            <div className="mp-title">
+                                <h2>{printSettings?.workshop_name || 'ورشة العمل الحديثة'}</h2>
+                                <p>المجموع الكلي لكل الفواتير - {orders[0]?.customer_name || orders[0]?.customerName || 'عميل'}</p>
+                            </div>
+                            <table className="mp-items-table">
+                                <thead>
+                                    <tr>
+                                        <th>رقم الفاتورة</th><th>التاريخ</th>
+                                        <th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {summaryRows.map((r, i) => (
+                                        <tr key={i} className={i % 2 === 0 ? 'mp-row-even' : 'mp-row-odd'}>
+                                            <td><strong>{r.serial}</strong></td>
+                                            <td>{formatDateFull(r.date)}</td>
+                                            <td>{r.total.toFixed(2)}</td>
+                                            <td>{r.paid.toFixed(2)}</td>
+                                            <td>{r.rem.toFixed(2)}</td>
+                                        </tr>
+                                    ))}
+                                    <tr className="mp-final-total-row" style={{ fontWeight: 800, background: '#eef3fb' }}>
+                                        <td colSpan={2}>المجموع الكلي ({orders.length} فواتير)</td>
+                                        <td>{sumTotal.toFixed(2)}</td>
+                                        <td>{sumPaid.toFixed(2)}</td>
+                                        <td>{sumRem.toFixed(2)}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <div className="mp-totals-summary" style={{ marginTop: 16 }}>
+                                <div className="mp-tot-row mp-tot-total"><span>إجمالي كل الفواتير:</span><strong>{sumTotal.toFixed(2)} ج.م</strong></div>
+                                <div className="mp-tot-row"><span>إجمالي المدفوع:</span><strong className="mp-green">{sumPaid.toFixed(2)} ج.م</strong></div>
+                                <div className="mp-tot-row mp-tot-remaining"><span>إجمالي المتبقي:</span><strong className="mp-red">{sumRem.toFixed(2)} ج.م</strong></div>
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
         </div>,

@@ -29,12 +29,121 @@ export async function loadHtml2Pdf() {
     });
 }
 
+
+/**
+ * رسم العنصر بمحرك المتصفح نفسه (SVG foreignObject) بدل html2canvas،
+ * عشان الكتابة العربي (المسافات وترتيب الحروف) تطلع سليمة في الـ PDF.
+ * بيرجع Blob لملف PDF، وبيرمي خطأ لو المتصفح مش بيدعم (وساعتها بنرجع للطريقة القديمة).
+ */
+async function renderElementToPdfBlob(html2pdf, root) {
+    const W = Math.ceil(root.getBoundingClientRect().width);
+    const H = Math.ceil(root.scrollHeight);
+    if (!W || !H) throw new Error('empty element');
+
+    // نسخة بكل الـ computed styles متحطة inline (الـ SVG مش بياخد ستايلات الصفحة)
+    const clone = root.cloneNode(true);
+    const srcNodes = [root, ...root.querySelectorAll('*')];
+    const dstNodes = [clone, ...clone.querySelectorAll('*')];
+    for (let i = 0; i < srcNodes.length; i++) {
+        const src = srcNodes[i];
+        const dst = dstNodes[i];
+        if (!(src instanceof HTMLElement) || !(dst instanceof HTMLElement)) continue;
+        const cs = window.getComputedStyle(src);
+        let css = '';
+        for (let k = 0; k < cs.length; k++) {
+            const prop = cs[k];
+            css += `${prop}:${cs.getPropertyValue(prop)};`;
+        }
+        dst.setAttribute('style', css);
+        if (dst.classList.contains('multi-print-page')) { dst.style.boxShadow = 'none'; dst.style.border = 'none'; }
+    }
+    clone.style.position = 'static';
+    clone.style.margin = '0';
+    clone.style.width = W + 'px';
+    clone.style.height = H + 'px';
+    clone.style.background = '#fff';
+
+    const xhtml = new XMLSerializer().serializeToString(clone);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><foreignObject x="0" y="0" width="${W}" height="${H}">${xhtml}</foreignObject></svg>`;
+    const img = new Image();
+    img.decoding = 'sync';
+    await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = () => reject(new Error('svg render failed'));
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    });
+
+    const SCALE = 2;
+    const full = document.createElement('canvas');
+    full.width = W * SCALE;
+    full.height = H * SCALE;
+    const fctx = full.getContext('2d');
+    fctx.fillStyle = '#fff';
+    fctx.fillRect(0, 0, full.width, full.height);
+    fctx.drawImage(img, 0, 0, full.width, full.height);
+
+    // أماكن فواصل الصفحات (بالنسبة للعنصر)
+    const rootTop = root.getBoundingClientRect().top;
+    const rel = (el) => {
+        const r = el.getBoundingClientRect();
+        return { top: r.top - rootTop, bottom: r.bottom - rootTop };
+    };
+    const forced = [...root.querySelectorAll('.page-break-before')].map(e => rel(e).top).filter(t => t > 5).sort((a, b) => a - b);
+    const avoid = [...root.querySelectorAll('.pdf-sheet')].map(rel);
+
+    const MARGIN_MM = 10;
+    const contentMM = 210 - MARGIN_MM * 2;
+    const pageHMM = 297 - MARGIN_MM * 2;
+    const pxPerMM = W / contentMM;
+    const pageHPx = pageHMM * pxPerMM;
+
+    const slices = [];
+    let start = 0;
+    while (start < H - 1) {
+        let end = Math.min(start + pageHPx, H);
+        const nextForced = forced.find(t => t > start + 1);
+        if (nextForced !== undefined && nextForced <= end + 0.5) {
+            end = nextForced;
+        } else if (end < H) {
+            const straddle = avoid.find(a => a.top > start + 1 && a.top < end && a.bottom > end);
+            if (straddle) end = straddle.top;
+        }
+        if (end <= start + 1) end = Math.min(start + pageHPx, H);
+        slices.push([start, end]);
+        start = end;
+    }
+
+    // أول صفحة بنجيب منها كلاس jsPDF من html2pdf نفسه
+    const probe = await html2pdf().set({ jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' } })
+        .from(document.createElement('canvas'), 'canvas').toPdf().get('pdf');
+    const pdf = probe;
+    if (typeof pdf.addImage !== 'function') throw new Error('jsPDF not available');
+
+    slices.forEach(([y0, y1], idx) => {
+        const h = Math.max(1, Math.round((y1 - y0) * SCALE));
+        const part = document.createElement('canvas');
+        part.width = full.width;
+        part.height = h;
+        const pctx = part.getContext('2d');
+        pctx.fillStyle = '#fff';
+        pctx.fillRect(0, 0, part.width, part.height);
+        pctx.drawImage(full, 0, Math.round(y0 * SCALE), full.width, h, 0, 0, full.width, h);
+        if (idx > 0) pdf.addPage();
+        const hMM = (y1 - y0) / pxPerMM;
+        pdf.addImage(part.toDataURL('image/jpeg', 0.95), 'JPEG', MARGIN_MM, MARGIN_MM, contentMM, hMM);
+    });
+    return pdf.output('blob');
+}
+
 export async function shareInvoicePdf({
     element,
     customerName,
     phoneNumber,
     serialNumber,
-    workshopName
+    workshopName,
+    fileNamePrefix,
+    shareTitle: shareTitleOverride,
+    shareText: shareTextOverride
 }) {
     if (!element) {
         throw new Error('عنصر الفاتورة غير موجود');
@@ -47,7 +156,7 @@ export async function shareInvoicePdf({
 
     // Safe ASCII filename (avoid Arabic encoding issues in download)
     const cleanSerial = (serialNumber || 'INV-1001').replace(/[#\s]/g, '');
-    const fileName = `Invoice_${cleanSerial}.pdf`;
+    const fileName = `${fileNamePrefix || 'Invoice'}_${cleanSerial}.pdf`;
 
     // ─────────────────────────────────────────────────────────────
     // الإصلاح: النسخة لازم تتحط جوه الشاشة (top:0, left:0) مش على left:-9999px.
@@ -94,6 +203,12 @@ export async function shareInvoicePdf({
     const wrapper = document.createElement('div');
     wrapper.style.cssText =
         'position:fixed;top:0;left:0;width:794px;background:#fff;z-index:-1;pointer-events:none;';
+    // html2canvas بيشيل المسافات بين الكلمات العربي لو النص بيتقسم كلمة كلمة،
+    // فبنمنع التقسيم ده ونثبّت المسافات
+    const fixStyle = document.createElement('style');
+    fixStyle.textContent = '.pdf-fix, .pdf-fix * { white-space: pre-wrap !important; letter-spacing: normal !important; word-spacing: normal !important; font-kerning: none !important; text-rendering: auto !important; font-variant-ligatures: none !important; }';
+    wrapper.appendChild(fixStyle);
+    clone.classList.add('pdf-fix');
     wrapper.appendChild(clone);
     document.body.appendChild(wrapper);
 
@@ -115,12 +230,18 @@ export async function shareInvoicePdf({
             scrollX: 0,
             scrollY: 0
         },
+        pagebreak: { mode: ['css', 'legacy'], avoid: ['.pdf-sheet'] },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
     };
 
     let pdfBlob;
     try {
-        pdfBlob = await html2pdf().set(opt).from(clone).outputPdf('blob');
+        try {
+            pdfBlob = await renderElementToPdfBlob(html2pdf, clone);
+        } catch (rasterErr) {
+            console.warn('[pdfShare] native render failed, using html2canvas:', rasterErr);
+            pdfBlob = await html2pdf().set(opt).from(clone).outputPdf('blob');
+        }
     } finally {
         if (wrapper.parentNode) document.body.removeChild(wrapper);
     }
@@ -136,8 +257,8 @@ export async function shareInvoicePdf({
     }
     cleanPhone = cleanPhone.replace(/^\+/, '');
 
-    const shareTitle = `فاتورة ${serialNumber || ''} - ${customerName || 'عميل'}`;
-    const shareText = `مرفق كشف حساب فاتورة ${serialNumber || ''} (${workshopName || 'الورشة'})`;
+    const shareTitle = shareTitleOverride || `فاتورة ${serialNumber || ''} - ${customerName || 'عميل'}`;
+    const shareText = shareTextOverride || `مرفق كشف حساب فاتورة ${serialNumber || ''} (${workshopName || 'الورشة'})`;
 
     // 1. Try Native Web Share API with files (Android Chrome, iOS Safari)
     if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {

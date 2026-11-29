@@ -3,19 +3,60 @@ import { Save, Printer, Sliders, FileText, Users, CreditCard, Check, X, Plus } f
 import { useGlassStore } from '../../hooks/useGlassStore';
 import './Settings.css';
 
+// خطط الاشتراك: المدة بالأيام + ربط المبلغ بالخطة (نفس منطق الـ webhook)
+const PLAN_META = {
+    weekly: { name: 'أسبوعية', days: 7 },
+    monthly: { name: 'شهرية', days: 30 },
+    yearly: { name: 'سنوية', days: 365 },
+};
+const AMOUNT_TO_PLAN = { 500: 'weekly', 1000: 'monthly', 9500: 'yearly' };
+
+function computeSubscriptionEndDate(payment, planId) {
+    if (!payment || !planId) return null;
+    const days = PLAN_META[planId].days;
+    const sub = payment.subscriptions || {};
+    const now = Date.now();
+    const currentEnd = sub.status === 'active' && sub.end_date ? new Date(sub.end_date).getTime() : 0;
+    const base = Math.max(now, currentEnd);
+    return new Date(base + days * 24 * 60 * 60 * 1000);
+}
+
 export function Settings() {
     const { 
         printSettings, 
         updatePrintSettings, 
         userRole, 
-        subscription, 
         getWorkshopMembers, 
         inviteMember, 
         getPendingPayments, 
         confirmPayment,
         activeWorkshop,
-        createWorkshop
+        createWorkshop,
+        getInvitations,
+        revokeInvitation,
+        updateMemberRole,
+        removeMember,
+        getMyWorkshopsWithSubscriptions,
+        currentUser
     } = useGlassStore();
+
+    // بيانات اشتراكات الورش (الاشتراك على مستوى الورشة)
+    const PLAN_AR = { weekly: 'أسبوعية', monthly: 'شهرية', yearly: 'سنوية', lifetime: 'مدى الحياة' };
+    const fmtDateAr = (d) => new Intl.DateTimeFormat('ar-EG-u-ca-gregory', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(d));
+    const daysLeft = (end) => Math.ceil((new Date(end).getTime() - Date.now()) / 86400000);
+
+    // هل الخطأ بسبب إن جدول الدعوات لسه مش موجود؟
+    const isMissingInvitationsTable = (error) => {
+        if (!error) return false;
+        const msg = String(error.message || error.details || error.hint || '');
+        return (
+            error.code === '42P01' ||
+            error.code === 'PGRST205' ||
+            msg.includes('workshop_invitations') ||
+            msg.includes('does not exist') ||
+            msg.includes('schema cache')
+        );
+    };
 
     const [workshopName, setWorkshopName] = useState(printSettings?.workshop_name || 'ورشة العمل الحديثة');
     const [ownerName, setOwnerName] = useState(printSettings?.owner_name || '');
@@ -43,13 +84,52 @@ export function Settings() {
 
     // Owner management states
     const [members, setMembers] = useState([]);
+    const [invitations, setInvitations] = useState([]);
+    const [invitationsTableMissing, setInvitationsTableMissing] = useState(false);
     const [pendingPayments, setPendingPayments] = useState([]);
     const [inviteEmail, setInviteEmail] = useState('');
     const [inviteRole, setInviteRole] = useState('employee');
     const [inviteError, setInviteError] = useState('');
     const [inviteSuccess, setInviteSuccess] = useState(false);
+    const [teamActionError, setTeamActionError] = useState('');
+    const [workshopSubs, setWorkshopSubs] = useState([]);
+
+    useEffect(() => {
+        // تحميل اشتراكات الورش لكل الأدوار (مش للمالك بس)
+        const t = setTimeout(() => {
+            getMyWorkshopsWithSubscriptions().then((res) => {
+                if (!res.error) setWorkshopSubs(res.list);
+            });
+        }, 0);
+        return () => clearTimeout(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const isOwner = userRole === 'owner';
+
+    // Confirm-payment dialog state (plan derived from amount actually paid)
+    const [confirmDialogPayment, setConfirmDialogPayment] = useState(null);
+    const [chosenPlan, setChosenPlan] = useState('');
+    const [confirmError, setConfirmError] = useState('');
+    const [dialogEndDate, setDialogEndDate] = useState(null);
+
+    const getDialogPlan = () => {
+        if (!confirmDialogPayment) return null;
+        return AMOUNT_TO_PLAN[Number(confirmDialogPayment.amount)] || chosenPlan || null;
+    };
+
+    const openConfirmDialog = (payment) => {
+        const planId = AMOUNT_TO_PLAN[Number(payment.amount)] || null;
+        setConfirmDialogPayment(payment);
+        setChosenPlan('');
+        setConfirmError('');
+        setDialogEndDate(computeSubscriptionEndDate(payment, planId));
+    };
+
+    const handlePlanPick = (planId) => {
+        setChosenPlan(planId);
+        setDialogEndDate(computeSubscriptionEndDate(confirmDialogPayment, planId || null));
+    };
 
     useEffect(() => {
         if (isOwner) {
@@ -58,12 +138,51 @@ export function Settings() {
     }, [isOwner]);
 
     const loadOwnerPanel = async () => {
-        const [memList, payList] = await Promise.all([
+        const [memList, payList, invResult] = await Promise.all([
             getWorkshopMembers(),
-            getPendingPayments()
+            getPendingPayments(),
+            getInvitations()
         ]);
         setMembers(memList);
         setPendingPayments(payList);
+        if (invResult.error && isMissingInvitationsTable(invResult.error)) {
+            setInvitationsTableMissing(true);
+            setInvitations([]);
+        } else {
+            setInvitationsTableMissing(false);
+            setInvitations(invResult.invitations);
+        }
+    };
+
+    const handleRevokeInvitation = async (invitationId) => {
+        setTeamActionError('');
+        const res = await revokeInvitation(invitationId);
+        if (res.success) {
+            loadOwnerPanel();
+        } else {
+            setTeamActionError(res.error || 'فشل إلغاء الدعوة');
+        }
+    };
+
+    const handleUpdateMemberRole = async (memberId, role) => {
+        setTeamActionError('');
+        const res = await updateMemberRole(memberId, role);
+        if (res.success) {
+            loadOwnerPanel();
+        } else {
+            setTeamActionError(res.error || 'فشل تغيير الدور');
+        }
+    };
+
+    const handleRemoveMember = async (member) => {
+        setTeamActionError('');
+        if (!window.confirm(`متأكد إنك عايز تزيل ${member.invited_email || 'العضو ده'} من الورشة؟`)) return;
+        const res = await removeMember(member.id);
+        if (res.success) {
+            loadOwnerPanel();
+        } else {
+            setTeamActionError(res.error || 'فشلت إزالة العضو');
+        }
     };
 
     const handleInvite = async (e) => {
@@ -83,10 +202,18 @@ export function Settings() {
         }
     };
 
-    const handleConfirmPayment = async (paymentId, decision) => {
-        const res = await confirmPayment(paymentId, decision);
+    const handleConfirmPayment = async (paymentId, decision, planId = null) => {
+        const res = await confirmPayment(paymentId, decision, planId);
         if (res.success) {
+            setConfirmDialogPayment(null);
+            setChosenPlan('');
+            setConfirmError('');
+            setDialogEndDate(null);
             loadOwnerPanel();
+        } else if (res.needsPlan) {
+            setConfirmError('المبلغ لا يطابق أي خطة. اختر الخطة يدوياً قبل التأكيد.');
+        } else {
+            setConfirmError(res.error || 'حدث خطأ أثناء تأكيد الدفع');
         }
     };
 
@@ -129,7 +256,7 @@ export function Settings() {
     return (
         <div className="settings-container">
             {/* Create Workshop Modal */}
-            {showCreateWorkshop && !activeWorkshop && (
+            {showCreateWorkshop && (isOwner || !activeWorkshop) && (
                 <div className="modal-overlay" onClick={() => !workshopLoading && setShowCreateWorkshop(false)}>
                     <div className="modal-content" onClick={(e) => e.stopPropagation()}>
                         <div className="modal-header">
@@ -178,7 +305,7 @@ export function Settings() {
             <div className="settings-header">
                 <h2>إعدادات النظام والفاتورة المطبوعة</h2>
                 <p className="settings-subtitle">يمكنك هنا تخصيص بيانات الفاتورة المطبوعة والبيانات الضريبية للنشاط التجاري</p>
-                {!activeWorkshop && (
+                {(isOwner || !activeWorkshop) && (
                     <button 
                         className="btn-create-workshop"
                         onClick={() => setShowCreateWorkshop(true)}
@@ -324,7 +451,7 @@ export function Settings() {
                                     </thead>
                                     <tbody>
                                         <tr>
-                                            <td>شفاف 6 مم</td>
+                                            <td>صنف قياسي أ</td>
                                             <td>100 × 80 سم</td>
                                             <td>320 ج.م</td>
                                         </tr>
@@ -339,6 +466,58 @@ export function Settings() {
                         </div>
                     </div>
                 </div>
+            </div>
+
+            {/* بيانات اشتراكات الورش - لكل الأدوار */}
+            <div className="settings-card subs-card">
+                <div className="card-header">
+                    <CreditCard className="card-icon" size={20} />
+                    <h3>بيانات الاشتراك</h3>
+                </div>
+                {workshopSubs.length === 0 ? (
+                    <p className="subs-none">جاري تحميل بيانات الاشتراك...</p>
+                ) : (
+                    <div className="subs-list">
+                        {workshopSubs.map((w) => {
+                            const sub = w.subscription;
+                            const days = sub?.end_date ? daysLeft(sub.end_date) : null;
+                            const expired = sub?.status === 'expired' || (days !== null && days < 0);
+                            const nearExpiry = !expired && days !== null && days <= 3;
+                            return (
+                                <div key={w.workshop_id} className={`subs-row ${expired ? 'expired' : nearExpiry ? 'near' : ''}`}>
+                                    <div className="subs-row-head">
+                                        <strong className="subs-row-name">{w.name}</strong>
+                                        <span className="subs-badges">
+                                            {sub ? (
+                                                <span className={`sub-status ${expired ? 'expired' : sub.status}`}>
+                                                    {expired ? 'منتهي' : sub.status === 'trial' ? 'فترة تجريبية' : sub.status === 'active' ? 'نشط' : sub.status}
+                                                </span>
+                                            ) : null}
+                                            {nearExpiry && (
+                                                <span className="subs-warn-badge">
+                                                    {days === 0 ? 'ينتهي اليوم!' : `باقي ${days} ${days === 1 ? 'يوم' : 'أيام'} فقط`}
+                                                </span>
+                                            )}
+                                        </span>
+                                    </div>
+                                    {sub ? (
+                                        <div className="subs-row-dates">
+                                            <span><label>الخطة:</label> {sub.plan_id ? (PLAN_AR[sub.plan_id] || sub.plan_id) : 'تجريبية'}</span>
+                                            <span><label>تاريخ البداية:</label> {fmtDateAr(sub.start_date)}</span>
+                                            <span><label>تاريخ الانتهاء:</label> {fmtDateAr(sub.end_date)}</span>
+                                            <span className="subs-days">
+                                                <label>المتبقي:</label>{' '}
+                                                {days > 0 ? `${days} ${days === 1 ? 'يوم' : days === 2 ? 'يومان' : days <= 10 ? 'أيام' : 'يوم'}` : days === 0 ? 'ينتهي اليوم' : `منتهي منذ ${-days} ${-days === 1 ? 'يوم' : 'أيام'}`}
+                                            </span>
+                                        </div>
+                                    ) : (
+                                        <p className="subs-none">لا يوجد اشتراك</p>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
             </div>
 
             {/* Owner/Subscription Portal (Only visible to Workshop Owner) */}
@@ -367,35 +546,95 @@ export function Settings() {
                                 <button type="submit" className="btn-invite">إرسال دعوة</button>
                             </div>
                             {inviteError && <p className="error-text">⚠️ {inviteError}</p>}
-                            {inviteSuccess && <p className="success-text">✔️ تم إرسال الدعوة بنجاح!</p>}
+                            {inviteSuccess && <p className="success-text">✔️ تم تسجيل الدعوة! هتتفعل أول ما صاحبها يسجل دخوله.</p>}
                         </form>
+
+                        {invitationsTableMissing ? (
+                            <div className="invitations-missing-box">
+                                <h4>جدول الدعوات لسه مش متظبط في قاعدة البيانات</h4>
+                                <p>
+                                    عشان الدعوات تشتغل، شغّل ملف
+                                    <span className="invitations-missing-file" dir="ltr">20261128193000_workshop_invitations.sql</span>
+                                    مرة واحدة في Supabase:
+                                </p>
+                                <ol>
+                                    <li>افتح لوحة تحكم Supabase وادخل على <strong>SQL Editor</strong>.</li>
+                                    <li>انسخ كل اللي في الملف من فولدر <span dir="ltr">supabase/migrations</span> والصقه واضغط <strong>Run</strong>.</li>
+                                    <li>ارجع للصفحة دي وحدّثها.</li>
+                                </ol>
+                                <p className="invitations-missing-note">الملف بيضيف جدول ودالتين جداد بس ومبيقربش من أي بيانات موجودة.</p>
+                            </div>
+                        ) : (
+                            <div className="members-list invitations-list">
+                                <h4>الدعوات المعلقة:</h4>
+                                {invitations.length === 0 ? (
+                                    <p className="no-invitations-text">لا توجد دعوات معلقة حالياً.</p>
+                                ) : (
+                                    <div className="team-list">
+                                        {invitations.map(inv => (
+                                            <div key={inv.id} className="team-row">
+                                                <span className="team-row-email" dir="ltr">{inv.email}</span>
+                                                <span className="team-row-meta">
+                                                    {inv.role === 'owner' ? 'المالك' : inv.role === 'accountant' ? 'محاسب' : 'عامل'}
+                                                    {' • '}
+                                                    {new Date(inv.created_at).toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric' })}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    className="btn-revoke"
+                                                    onClick={() => handleRevokeInvitation(inv.id)}
+                                                >
+                                                    إلغاء الدعوة
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {teamActionError && <p className="error-text">⚠️ {teamActionError}</p>}
 
                         <div className="members-list">
                             <h4>الأعضاء الحاليون:</h4>
-                            <table>
-                                <thead>
-                                    <tr>
-                                        <th>البريد / المعرف</th>
-                                        <th>الدور</th>
-                                        <th>الحالة</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {members.map(m => (
-                                        <tr key={m.id}>
-                                            <td style={{ direction: 'ltr', textAlign: 'right' }}>
-                                                {m.invited_email || m.user_id}
-                                            </td>
-                                            <td>
+                            <div className="team-list">
+                                {members.map(m => {
+                                    const isSelf = currentUser?.id && m.user_id === currentUser.id;
+                                    const locked = isSelf || m.role === 'owner';
+                                    return (
+                                    <div key={m.id} className="team-row">
+                                        <span className="team-row-email" dir="ltr">
+                                            {m.invited_email || m.user_id}
+                                        </span>
+                                        {locked ? (
+                                            <span className="team-row-meta">
                                                 {m.role === 'owner' ? 'المالك' : m.role === 'accountant' ? 'محاسب' : 'عامل'}
-                                            </td>
-                                            <td>
-                                                {m.user_id ? <span className="status-badge active">نشط</span> : <span className="status-badge pending">معلق</span>}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                            </span>
+                                        ) : (
+                                            <select
+                                                className="member-role-select"
+                                                value={m.role}
+                                                onChange={(e) => handleUpdateMemberRole(m.id, e.target.value)}
+                                            >
+                                                <option value="accountant">محاسب</option>
+                                                <option value="employee">عامل</option>
+                                            </select>
+                                        )}
+                                        {m.user_id ? <span className="status-badge active">نشط</span> : <span className="status-badge pending">معلق</span>}
+                                        {!locked && (
+                                            <button
+                                                type="button"
+                                                className="btn-remove-member"
+                                                onClick={() => handleRemoveMember(m)}
+                                            >
+                                                إزالة
+                                            </button>
+                                        )}
+                                        {isSelf && <span className="self-hint">أنت</span>}
+                                    </div>
+                                    );
+                                })}
+                            </div>
                         </div>
                     </div>
 
@@ -404,15 +643,6 @@ export function Settings() {
                         <div className="card-header">
                             <CreditCard className="card-icon" size={20} />
                             <h3>الاشتراك والتحويلات المعلقة</h3>
-                        </div>
-
-                        <div className="current-sub-info">
-                            <p>حالة الاشتراك الحالي: 
-                                <strong className={`sub-status ${subscription?.status}`}>
-                                    {subscription?.plan_id === 'lifetime' ? 'نشط (مدى الحياة - حساب الأدمن)' : subscription?.status === 'trial' ? 'فترة تجريبية' : subscription?.status === 'active' ? 'نشط' : 'منتهي'}
-                                </strong>
-                            </p>
-                            <p>تاريخ انتهاء الاشتراك: <strong>{subscription?.plan_id === 'lifetime' ? 'مدى الحياة (غير منتهٍ)' : subscription ? new Date(subscription.end_date).toLocaleDateString('ar-EG') : 'غير متوفر'}</strong></p>
                         </div>
 
                         <div className="pending-payments-list">
@@ -438,7 +668,7 @@ export function Settings() {
                                                 <td>{p.method === 'instapay' ? 'InstaPay' : 'Vodafone Cash'}</td>
                                                 <td>{p.transaction_ref}</td>
                                                 <td className="actions-cell">
-                                                    <button onClick={() => handleConfirmPayment(p.id, 'confirmed')} className="btn-approve" title="تأكيد الدفع">
+                                                    <button onClick={() => openConfirmDialog(p)} className="btn-approve" title="تأكيد الدفع">
                                                         <Check size={16} />
                                                     </button>
                                                     <button onClick={() => handleConfirmPayment(p.id, 'rejected')} className="btn-reject" title="رفض">
@@ -450,6 +680,58 @@ export function Settings() {
                                     </tbody>
                                 </table>
                             )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Confirm Payment Dialog */}
+            {confirmDialogPayment && (
+                <div className="confirm-pay-overlay" onClick={() => setConfirmDialogPayment(null)}>
+                    <div className="confirm-pay-dialog" onClick={(e) => e.stopPropagation()}>
+                        <h3>تأكيد استلام التحويل</h3>
+                        <div className="confirm-pay-details">
+                            <p>الورشة: <strong>{confirmDialogPayment.subscriptions?.workshops?.name || '-'}</strong></p>
+                            <p>المبلغ المدفوع: <strong>{confirmDialogPayment.amount} ج.م</strong></p>
+                            <p>الطريقة: <strong>{confirmDialogPayment.method === 'instapay' ? 'InstaPay' : confirmDialogPayment.method === 'vodafone_cash' ? 'Vodafone Cash' : confirmDialogPayment.method}</strong></p>
+                            <p>المرجع: <strong dir="ltr">{confirmDialogPayment.transaction_ref}</strong></p>
+                        </div>
+
+                        {AMOUNT_TO_PLAN[Number(confirmDialogPayment.amount)] ? (
+                            <p className="confirm-pay-plan">
+                                الخطة المطابقة للمبلغ: <strong>{PLAN_META[AMOUNT_TO_PLAN[Number(confirmDialogPayment.amount)]].name} ({PLAN_META[AMOUNT_TO_PLAN[Number(confirmDialogPayment.amount)]].days} يوم)</strong>
+                            </p>
+                        ) : (
+                            <div className="confirm-pay-plan-picker">
+                                <p className="confirm-pay-warning">⚠️ المبلغ لا يطابق سعر أي خطة. اختر الخطة يدوياً:</p>
+                                <select value={chosenPlan} onChange={(e) => handlePlanPick(e.target.value)}>
+                                    <option value="">اختر الخطة...</option>
+                                    <option value="weekly">أسبوعية (7 أيام)</option>
+                                    <option value="monthly">شهرية (30 يوم)</option>
+                                    <option value="yearly">سنوية (365 يوم)</option>
+                                </select>
+                            </div>
+                        )}
+
+                        {dialogEndDate && (
+                            <p className="confirm-pay-enddate">
+                                الاشتراك سيكون سارياً حتى: <strong>{dialogEndDate.toLocaleDateString('ar-EG')}</strong>
+                            </p>
+                        )}
+
+                        {confirmError && <p className="error-text">⚠️ {confirmError}</p>}
+
+                        <div className="confirm-pay-actions">
+                            <button
+                                className="btn-approve-confirm"
+                                disabled={!getDialogPlan()}
+                                onClick={() => handleConfirmPayment(confirmDialogPayment.id, 'confirmed', getDialogPlan())}
+                            >
+                                تأكيد وتفعيل الاشتراك
+                            </button>
+                            <button className="btn-cancel-dialog" onClick={() => setConfirmDialogPayment(null)}>
+                                إلغاء
+                            </button>
                         </div>
                     </div>
                 </div>

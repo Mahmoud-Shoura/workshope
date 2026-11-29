@@ -1,0 +1,156 @@
+import React, { useMemo, useState } from 'react';
+import { Search, MessageCircle, Wallet, AlertCircle } from 'lucide-react';
+import { useGlassStore } from '../../hooks/useGlassStore';
+import './DebtBook.css';
+
+// دفتر الديون: يجمع المتبقي على كل عميل من الفواتير الموجودة
+const formatPhone = (raw) => {
+    if (!raw) return null;
+    let phone = String(raw).replace(/[^0-9+]/g, '');
+    if (phone.startsWith('0') && !phone.startsWith('00')) phone = '20' + phone.slice(1);
+    phone = phone.replace(/^\+/, '');
+    return phone || null;
+};
+
+export function DebtBook() {
+    const { orders = [], printSettings, userRole } = useGlassStore();
+    const [searchQuery, setSearchQuery] = useState('');
+
+    const isEmployee = userRole === 'employee';
+
+    const debtors = useMemo(() => {
+        const map = new Map();
+        (orders || []).forEach((o) => {
+            const name = (o.customer_name || o.customerName || '').trim();
+            if (!name) return;
+            const total = Number(o.total_cost || o.totalCost || 0);
+            const remaining = o.remaining_balance != null
+                ? Number(o.remaining_balance)
+                : Math.max(0, total - Number(o.deposit || 0));
+            if (!map.has(name)) {
+                map.set(name, { name, remaining: 0, phone: null, invoices: 0 });
+            }
+            const entry = map.get(name);
+            entry.remaining += remaining;
+            entry.invoices += 1;
+            // خذ أحدث رقم تليفون متاح للعميل (الأوردرات مرتبة من الأحدث)
+            if (!entry.phone) {
+                const p = formatPhone(o.customer_phone || o.phoneNumber);
+                if (p) entry.phone = p;
+            }
+        });
+        return [...map.values()]
+            .filter(d => d.remaining > 0.01)
+            .sort((a, b) => b.remaining - a.remaining);
+    }, [orders]);
+
+    const filtered = useMemo(() => {
+        const q = searchQuery.trim();
+        if (!q) return debtors;
+        return debtors.filter(d =>
+            d.name.includes(q) || (d.phone && d.phone.includes(q.replace(/[^0-9]/g, '')))
+        );
+    }, [debtors, searchQuery]);
+
+    const grandTotal = useMemo(
+        () => filtered.reduce((sum, d) => sum + d.remaining, 0),
+        [filtered]
+    );
+
+    const buildReminderMessage = (debtor) => {
+        const workshopName = printSettings?.workshop_name || 'الورشة';
+        const amount = debtor.remaining.toFixed(2);
+        return (
+            `أستاذ ${debtor.name}، تحية طيبة من ${workshopName}.\n` +
+            `نود تذكير حضرتك بالمبلغ المتبقي على حسابك: ${amount} ج.م.\n` +
+            `برجاء التكرم بالسداد في أقرب وقت، وشكراً لتعاملكم معنا.`
+        );
+    };
+
+    if (isEmployee) {
+        return (
+            <div className="debtbook-container">
+                <div className="debtbook-empty">
+                    <AlertCircle size={40} />
+                    <p>دفتر الديون متاح لصاحب الورشة والمحاسب فقط.</p>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="debtbook-container">
+            <div className="debtbook-header">
+                <h2 className="debtbook-title">
+                    <Wallet size={22} />
+                    دفتر الديون
+                </h2>
+                <div className="debtbook-search-wrap">
+                    <Search size={18} className="debtbook-search-icon" />
+                    <input
+                        type="text"
+                        className="debtbook-search"
+                        placeholder="ابحث باسم العميل أو رقم الهاتف..."
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                    />
+                </div>
+            </div>
+
+            <div className="debtbook-total-card">
+                <span className="debtbook-total-label">إجمالي المبالغ المستحقة على العملاء</span>
+                <strong className="debtbook-total-value">{grandTotal.toFixed(2)} ج.م</strong>
+                <span className="debtbook-total-count">{filtered.length} عميل عليهم مستحقات</span>
+            </div>
+
+            {filtered.length === 0 ? (
+                <div className="debtbook-empty">
+                    <Wallet size={40} />
+                    <p>{searchQuery ? 'لا توجد نتائج مطابقة للبحث.' : 'ممتاز! لا توجد مبالغ مستحقة على أي عميل حالياً.'}</p>
+                </div>
+            ) : (
+                <div className="debtbook-list">
+                    {filtered.map((d) => (
+                        <div key={d.name} className="debtbook-row">
+                            <div className="debtbook-row-info">
+                                <strong className="debtbook-row-name">{d.name}</strong>
+                                <span className="debtbook-row-meta">
+                                    {d.phone ? (
+                                        <span dir="ltr">{d.phone}</span>
+                                    ) : (
+                                        <span className="debtbook-no-phone">لا يوجد رقم محفوظ</span>
+                                    )}
+                                    {' • '}
+                                    {d.invoices} فاتورة
+                                </span>
+                            </div>
+                            <div className="debtbook-row-side">
+                                <strong className="debtbook-row-amount">{d.remaining.toFixed(2)} ج.م</strong>
+                                {d.phone ? (
+                                    <a
+                                        className="debtbook-whatsapp-btn"
+                                        href={`https://wa.me/${d.phone}?text=${encodeURIComponent(buildReminderMessage(d))}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        title="إرسال تذكير واتساب"
+                                    >
+                                        <MessageCircle size={16} />
+                                        تذكير واتساب
+                                    </a>
+                                ) : (
+                                    <span
+                                        className="debtbook-whatsapp-btn disabled"
+                                        title="أضف رقم الهاتف في فاتورة العميل لتفعيل التذكير"
+                                    >
+                                        <MessageCircle size={16} />
+                                        تذكير واتساب
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}

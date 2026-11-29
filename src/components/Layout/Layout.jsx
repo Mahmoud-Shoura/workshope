@@ -1,5 +1,5 @@
 import React from 'react';
-import { LayoutDashboard, Calculator, Menu, History, Moon, Sun, LogOut, Settings, BarChart3, CheckSquare } from 'lucide-react';
+import { LayoutDashboard, Calculator, Menu, History, Moon, Sun, LogOut, Settings, BarChart3, CheckSquare, Wallet, Scissors, Package, ChevronDown, Check, MoreHorizontal } from 'lucide-react';
 import { useTheme } from '../ThemeProvider/ThemeProvider';
 import { useGlassStore } from '../../hooks/useGlassStore';
 import './Layout.css';
@@ -23,9 +23,23 @@ function NavItem({ view, icon: Icon, label, currentView, onViewChange, setSideba
 export function Layout({ children, currentView, onViewChange }) {
     const [isSidebarOpen, setSidebarOpen] = React.useState(false);
     const { theme, toggleTheme } = useTheme();
-    const { printSettings, logoutUser } = useGlassStore();
+    const { printSettings, logoutUser, userRole, activeWorkshop, userWorkshops, switchWorkshop } = useGlassStore();
     const [exitConfirmCount, setExitConfirmCount] = React.useState(0);
     const [showExitToast, setShowExitToast] = React.useState(false);
+    const [switcherOpen, setSwitcherOpen] = React.useState(false);
+    const [switching, setSwitching] = React.useState(false);
+
+    const ROLE_AR = { owner: 'مالك', accountant: 'محاسب', employee: 'عامل' };
+    const hasMultipleWorkshops = (userWorkshops || []).length > 1;
+
+    const handleSwitchWorkshop = async (workshopId) => {
+        if (switching) return;
+        setSwitching(true);
+        await switchWorkshop(workshopId);
+        setSwitching(false);
+        setSwitcherOpen(false);
+        setSidebarOpen(false);
+    };
 
     React.useEffect(() => {
         if (exitConfirmCount > 0) {
@@ -64,8 +78,37 @@ export function Layout({ children, currentView, onViewChange }) {
             {/* Sidebar */}
             <aside className={`layout-sidebar ${isSidebarOpen ? 'open' : ''}`}>
                 <div className="layout-sidebar-header">
-                    {printSettings?.workshop_name || 'نظام إدارة الورش'}
+                    {hasMultipleWorkshops ? (
+                        <button
+                            className="ws-switcher-btn"
+                            onClick={() => setSwitcherOpen(v => !v)}
+                            disabled={switching}
+                        >
+                            <span className="ws-switcher-name">
+                                {activeWorkshop?.name || printSettings?.workshop_name || 'نظام إدارة الورش'}
+                            </span>
+                            <ChevronDown size={16} className={`ws-switcher-chevron ${switcherOpen ? 'open' : ''}`} />
+                        </button>
+                    ) : (
+                        printSettings?.workshop_name || 'نظام إدارة الورش'
+                    )}
                 </div>
+                {hasMultipleWorkshops && switcherOpen && (
+                    <div className="ws-switcher-menu">
+                        {userWorkshops.map(w => (
+                            <button
+                                key={w.workshop_id}
+                                className={`ws-switcher-item ${w.workshop_id === activeWorkshop?.id ? 'active' : ''}`}
+                                onClick={() => handleSwitchWorkshop(w.workshop_id)}
+                                disabled={switching}
+                            >
+                                <span className="ws-switcher-item-name">{w.name || 'ورشة'}</span>
+                                <span className="ws-switcher-item-role">{ROLE_AR[w.role] || w.role}</span>
+                                {w.workshop_id === activeWorkshop?.id && <Check size={16} className="ws-switcher-check" />}
+                            </button>
+                        ))}
+                    </div>
+                )}
                 <div className="layout-sidebar-nav">
                     <NavItem
                         view="dashboard"
@@ -84,9 +127,25 @@ export function Layout({ children, currentView, onViewChange }) {
                         setSidebarOpen={setSidebarOpen}
                     />
                     <NavItem
+                        view="cutting"
+                        icon={Scissors}
+                        label="تقطيع الألواح"
+                        currentView={currentView}
+                        onViewChange={onViewChange}
+                        setSidebarOpen={setSidebarOpen}
+                    />
+                    <NavItem
                         view="inventory"
                         icon={LayoutDashboard}
                         label="المخزن"
+                        currentView={currentView}
+                        onViewChange={onViewChange}
+                        setSidebarOpen={setSidebarOpen}
+                    />
+                    <NavItem
+                        view="stock"
+                        icon={Package}
+                        label="المخزون"
                         currentView={currentView}
                         onViewChange={onViewChange}
                         setSidebarOpen={setSidebarOpen}
@@ -99,6 +158,16 @@ export function Layout({ children, currentView, onViewChange }) {
                         onViewChange={onViewChange}
                         setSidebarOpen={setSidebarOpen}
                     />
+                    {userRole !== 'employee' && (
+                        <NavItem
+                            view="debts"
+                            icon={Wallet}
+                            label="دفتر الديون"
+                            currentView={currentView}
+                            onViewChange={onViewChange}
+                            setSidebarOpen={setSidebarOpen}
+                        />
+                    )}
                     <NavItem
                         view="todos"
                         icon={CheckSquare}
@@ -154,7 +223,10 @@ export function Layout({ children, currentView, onViewChange }) {
                         {currentView === 'dashboard' && 'لوحة الإحصائيات'}
                         {currentView === 'calculator' && 'الحاسبة'}
                         {currentView === 'inventory' && 'المخزن'}
+                        {currentView === 'stock' && 'المخزون'}
                         {currentView === 'history' && 'السجل'}
+                        {currentView === 'debts' && 'دفتر الديون'}
+                        {currentView === 'cutting' && 'تقطيع الألواح'}
                         {currentView === 'todos' && 'سجل المهام'}
                         {currentView === 'settings' && 'الإعدادات'}
                     </span>
@@ -164,6 +236,33 @@ export function Layout({ children, currentView, onViewChange }) {
                     {children}
                 </div>
             </main>
+
+
+            {/* Mobile bottom tab bar */}
+            <nav className="layout-bottom-nav" aria-label="التنقل السريع">
+                {[
+                    { view: 'calculator', icon: Calculator, label: 'الحاسبة' },
+                    { view: 'history', icon: History, label: 'السجل' },
+                    { view: 'cutting', icon: Scissors, label: 'التقطيع' },
+                    { view: 'dashboard', icon: BarChart3, label: 'الإحصائيات' },
+                ].map(({ view, icon: Icon, label }) => (
+                    <button
+                        key={view}
+                        onClick={() => { onViewChange(view); setSidebarOpen(false); window.scrollTo({ top: 0 }); }}
+                        className={`layout-bottom-item ${currentView === view ? 'active' : ''}`}
+                    >
+                        <Icon size={22} />
+                        <span>{label}</span>
+                    </button>
+                ))}
+                <button
+                    onClick={() => setSidebarOpen(true)}
+                    className={`layout-bottom-item ${['inventory', 'stock', 'debts', 'todos', 'settings'].includes(currentView) ? 'active' : ''}`}
+                >
+                    <MoreHorizontal size={22} />
+                    <span>المزيد</span>
+                </button>
+            </nav>
 
             {/* Exit confirmation toast */}
             {showExitToast && (

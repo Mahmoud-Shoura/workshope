@@ -31,7 +31,7 @@ export function LandingPage({ onGetStarted }) {
                         <h3>طلب توريد رقم #5024</h3>
                         <div className="glass-card-line"></div>
                         <p>العميل: شركة الأمل للمقاولات</p>
-                        <p>النوع: صنف قياسي ممتاز 10 مم</p>
+                        <p>النوع: صنف قياسي ممتاز</p>
                         <p>المقاس: 120 × 240 سم</p>
                         <div className="glass-card-status">قيد التصنيع</div>
                     </div>

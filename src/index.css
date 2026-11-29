@@ -13,6 +13,12 @@
   --table-header-bg: #f9f9f9;
   --row-hover: #f5f5f5;
   --shadow: rgba(0, 0, 0, 0.1);
+  --card-bg: #ffffff;
+  --muted-text: #666;
+  --tooltip-bg: #333;
+  --hover-bg: #f0f0f0;
+  --text-primary: #333;
+  --primary-color: #4CAF50;
 }
 
 .dark {
@@ -27,6 +33,12 @@
   --table-header-bg: #333;
   --row-hover: #2a2a2a;
   --shadow: rgba(0, 0, 0, 0.3);
+  --card-bg: #242424;
+  --muted-text: #a8a8a8;
+  --tooltip-bg: #444;
+  --hover-bg: #333;
+  --text-primary: #e0e0e0;
+  --primary-color: #5cb85c;
 }
 
 /* Reset and Base Styles */
