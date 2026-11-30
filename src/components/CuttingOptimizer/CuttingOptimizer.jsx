@@ -31,6 +31,7 @@ function loadJob() {
     }
 }
 
+const latin = (v) => String(v).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[,٫]/g, '.');
 const toMm = (v, unit) => Math.round((parseFloat(v) || 0) * (unit === 'cm' ? 10 : 1));
 const fromMm = (mm, unit) => {
     const v = unit === 'cm' ? mm / 10 : mm;
@@ -72,6 +73,15 @@ export function CuttingOptimizer() {
     const resultsRef = useRef(null);
     const printRef = useRef(null);
     const nextId = useRef(1000);
+
+    // الإحصائيات بتتحسب من التوزيع الحالي (بعد أي تحريك يدوي)
+    const stats = React.useMemo(
+        () => (result ? computeStats(result.pack, result.sheetWmm, result.sheetHmm) : null),
+        [result]
+    );
+    const [editMode, setEditMode] = useState(false);
+    const [dragInfo, setDragInfo] = useState(null); // { si, pi, bad }
+    const dragRef = useRef(null);
 
     // حفظ الشغل الحالي في localStorage (مفتاح جديد)
     useEffect(() => {
@@ -206,12 +216,110 @@ export function CuttingOptimizer() {
         setJobSource(invoice ? { serial: orderSerial(invoice), customer: orderCustomer(invoice), type: selType } : null);
         setResult({
             pack: packResult,
-            stats: computeStats(packResult, sheetWmm, sheetHmm),
             sheetWmm,
             sheetHmm,
             unit,
             cuttingMode,
         });
+    };
+
+    // ═══ تحريك القطع على اللوح بالسحب ═══
+    const kerfMm = () => Math.max(0, parseFloat(kerf) || 0);
+    const hits = (a, b, k) => a.x < b.x + b.w + k && b.x < a.x + a.w + k && a.y < b.y + b.h + k && b.y < a.y + a.h + k;
+    const collides = (sheet, pi, box) => sheet.placed.some((o, i) => i !== pi && hits(box, o, kerfMm() - 0.001 > 0 ? kerfMm() : 0));
+    const inBounds = (box, W, H) => box.x >= -0.001 && box.y >= -0.001 && box.x + box.w <= W + 0.001 && box.y + box.h <= H + 0.001;
+
+    const setPlaced = (si, pi, patch) => {
+        setResult(prev => {
+            if (!prev) return prev;
+            const sheets = prev.pack.sheets.map((sh, i) => (i !== si ? sh : { ...sh, placed: sh.placed.map((p, j) => (j === pi ? { ...p, ...patch } : p)) }));
+            return { ...prev, pack: { ...prev.pack, sheets } };
+        });
+    };
+
+    const svgPoint = (e, svg) => {
+        const ctm = svg.getScreenCTM();
+        if (!ctm) return { x: 0, y: 0, scale: 1 };
+        const pt = svg.createSVGPoint();
+        pt.x = e.clientX; pt.y = e.clientY;
+        const q = pt.matrixTransform(ctm.inverse());
+        return { x: q.x, y: q.y, scale: 1 / ctm.a };
+    };
+
+    const onPieceDown = (e, si, pi) => {
+        if (!editMode || !result) return;
+        e.preventDefault();
+        const svg = e.currentTarget.ownerSVGElement;
+        const pt = svgPoint(e, svg);
+        const piece = result.pack.sheets[si].placed[pi];
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        dragRef.current = { si, pi, svg, sx: pt.x, sy: pt.y, ox: piece.x, oy: piece.y, moved: false, clientX: e.clientX, clientY: e.clientY };
+        setDragInfo({ si, pi, bad: false });
+    };
+
+    const onPieceMove = (e) => {
+        const d = dragRef.current;
+        if (!d || !result) return;
+        if (!d.moved && Math.hypot(e.clientX - d.clientX, e.clientY - d.clientY) < 6) return;
+        d.moved = true;
+        const { sheetWmm: W, sheetHmm: H } = result;
+        const sheet = result.pack.sheets[d.si];
+        const p = sheet.placed[d.pi];
+        const pt = svgPoint(e, d.svg);
+        let nx = d.ox + (pt.x - d.sx);
+        let ny = d.oy + (pt.y - d.sy);
+        nx = Math.max(0, Math.min(W - p.w, nx));
+        ny = Math.max(0, Math.min(H - p.h, ny));
+        // مغناطيس: يلزق في حواف اللوح والقطع التانية (حوالي 14 بكسل على الشاشة)
+        const snap = 14 * pt.scale;
+        const k = kerfMm();
+        let bestX = null, bestY = null;
+        const tryX = (v) => { const dd = Math.abs(v - nx); if (dd <= snap && (!bestX || dd < bestX.d)) bestX = { v, d: dd }; };
+        const tryY = (v) => { const dd = Math.abs(v - ny); if (dd <= snap && (!bestY || dd < bestY.d)) bestY = { v, d: dd }; };
+        tryX(0); tryX(W - p.w); tryY(0); tryY(H - p.h);
+        sheet.placed.forEach((o, i) => {
+            if (i === d.pi) return;
+            tryX(o.x + o.w + k); tryX(o.x - p.w - k); tryX(o.x); tryX(o.x + o.w - p.w);
+            tryY(o.y + o.h + k); tryY(o.y - p.h - k); tryY(o.y); tryY(o.y + o.h - p.h);
+        });
+        if (bestX) nx = bestX.v;
+        if (bestY) ny = bestY.v;
+        nx = Math.max(0, Math.min(W - p.w, Math.round(nx)));
+        ny = Math.max(0, Math.min(H - p.h, Math.round(ny)));
+        const bad = collides(sheet, d.pi, { x: nx, y: ny, w: p.w, h: p.h });
+        setPlaced(d.si, d.pi, { x: nx, y: ny });
+        setDragInfo({ si: d.si, pi: d.pi, bad });
+    };
+
+    const onPieceUp = () => {
+        const d = dragRef.current;
+        dragRef.current = null;
+        if (!d || !result) { setDragInfo(null); return; }
+        const sheet = result.pack.sheets[d.si];
+        const p = sheet.placed[d.pi];
+        if (!d.moved) {
+            // لمسة بسيطة = تدوير القطعة
+            setDragInfo(null);
+            if (!allowRotation) { setError('التدوير مقفول من إعدادات التقطيع'); return; }
+            const rot = { x: p.x, y: p.y, w: p.h, h: p.w };
+            rot.x = Math.min(rot.x, Math.max(0, result.sheetWmm - rot.w));
+            rot.y = Math.min(rot.y, Math.max(0, result.sheetHmm - rot.h));
+            if (!inBounds(rot, result.sheetWmm, result.sheetHmm) || collides(sheet, d.pi, rot)) {
+                setError('مفيش مكان لتدوير القطعة دي هنا. حركها الأول.');
+                return;
+            }
+            setError('');
+            setPlaced(d.si, d.pi, { x: rot.x, y: rot.y, w: rot.w, h: rot.h, rotated: !p.rotated });
+            return;
+        }
+        const bad = collides(sheet, d.pi, p) || !inBounds(p, result.sheetWmm, result.sheetHmm);
+        if (bad) {
+            setPlaced(d.si, d.pi, { x: d.ox, y: d.oy }); // رجّعها لمكانها لو فيه تداخل
+            setError('القطعة كانت هتتداخل مع قطعة تانية، رجعتها لمكانها.');
+        } else {
+            setError('');
+        }
+        setDragInfo(null);
     };
 
     const handlePrint = () => window.print();
@@ -225,11 +333,11 @@ export function CuttingOptimizer() {
                 element: printRef.current,
                 customerName: 'تقطيع ألواح',
                 phoneNumber: '',
-                serialNumber: jobSource?.serial ? `CUT-${jobSource.serial.replace('#', '')}${jobSource.type ? '-' + jobSource.type : ''}` : `CUT-${dateStr}`,
+                serialNumber: `CUT-${(jobSource?.serial || dateStr).replace(/[^A-Za-z0-9._-]/g, '')}-${fromMm(result.sheetWmm, 'cm')}x${fromMm(result.sheetHmm, 'cm')}`,
                 workshopName: printSettings?.workshop_name || 'الورشة',
                 fileNamePrefix: 'Cutting',
                 shareTitle: `تقطيع ألواح ${dateStr} - ${printSettings?.workshop_name || 'الورشة'}`,
-                shareText: `مرفق مخطط تقطيع الألواح (${result.stats.sheetCount} لوح، ${result.stats.pieceCount} قطعة) من ${printSettings?.workshop_name || 'الورشة'}`,
+                shareText: `مرفق مخطط تقطيع الألواح (${stats.sheetCount} لوح، ${stats.pieceCount} قطعة) من ${printSettings?.workshop_name || 'الورشة'}`,
             });
         } catch (e) {
             setError(e.message || 'فشل إنشاء ملف الـ PDF');
@@ -335,33 +443,45 @@ export function CuttingOptimizer() {
                     {pieces.map((p, idx) => (
                         <div key={p.id} className="cutting-piece-row">
                             <span className="cutting-piece-num">{idx + 1}</span>
-                            <input
-                                type="text"
-                                className="cutting-piece-label"
-                                placeholder="اسم القطعة (اختياري)"
-                                value={p.label}
-                                onChange={e => updatePiece(p.id, 'label', e.target.value)}
-                            />
-                            <input
-                                type="number" min="0"
-                                placeholder={`العرض (${unit === 'cm' ? 'سم' : 'مم'})`}
-                                value={p.w}
-                                onChange={e => updatePiece(p.id, 'w', e.target.value)}
-                            />
-                            <input
-                                type="number" min="0"
-                                placeholder={`الطول (${unit === 'cm' ? 'سم' : 'مم'})`}
-                                value={p.h}
-                                onChange={e => updatePiece(p.id, 'h', e.target.value)}
-                            />
-                            <input
-                                type="number" min="1"
-                                placeholder="العدد"
-                                value={p.qty}
-                                onChange={e => updatePiece(p.id, 'qty', e.target.value)}
-                            />
-                            <button type="button" className="cutting-remove-piece" onClick={() => removePiece(p.id)} title="حذف">
-                                <Trash2 size={16} />
+                            <label className="cp-field cp-name">
+                                <span>اسم القطعة (اختياري)</span>
+                                <input
+                                    type="text"
+                                    className="cutting-piece-label"
+                                    placeholder="مثال: باب"
+                                    value={p.label}
+                                    onChange={e => updatePiece(p.id, 'label', e.target.value)}
+                                />
+                            </label>
+                            <label className="cp-field">
+                                <span>العرض ({unit === 'cm' ? 'سم' : 'مم'})</span>
+                                <input
+                                    type="text" inputMode="decimal" enterKeyHint="next" autoComplete="off"
+                                    placeholder="0"
+                                    value={p.w}
+                                    onChange={e => updatePiece(p.id, 'w', latin(e.target.value))}
+                                />
+                            </label>
+                            <label className="cp-field">
+                                <span>الطول ({unit === 'cm' ? 'سم' : 'مم'})</span>
+                                <input
+                                    type="text" inputMode="decimal" enterKeyHint="next" autoComplete="off"
+                                    placeholder="0"
+                                    value={p.h}
+                                    onChange={e => updatePiece(p.id, 'h', latin(e.target.value))}
+                                />
+                            </label>
+                            <label className="cp-field cp-qty">
+                                <span>العدد</span>
+                                <input
+                                    type="text" inputMode="numeric" enterKeyHint="done" autoComplete="off"
+                                    placeholder="1"
+                                    value={p.qty}
+                                    onChange={e => updatePiece(p.id, 'qty', latin(e.target.value).replace(/[^0-9]/g, ''))}
+                                />
+                            </label>
+                            <button type="button" className="cutting-remove-piece" onClick={() => removePiece(p.id)} title="حذف القطعة" aria-label="حذف القطعة">
+                                <Trash2 size={18} />
                             </button>
                         </div>
                     ))}
@@ -417,15 +537,15 @@ export function CuttingOptimizer() {
                     {/* الإجماليات */}
                     <div className="cutting-totals">
                         <div className="cutting-total-item">
-                            <span className="cutting-total-val">{result.stats.sheetCount}</span>
+                            <span className="cutting-total-val">{stats.sheetCount}</span>
                             <span className="cutting-total-label">لوح مستخدم</span>
                         </div>
                         <div className="cutting-total-item">
-                            <span className="cutting-total-val">{result.stats.pieceCount}</span>
+                            <span className="cutting-total-val">{stats.pieceCount}</span>
                             <span className="cutting-total-label">قطعة</span>
                         </div>
                         <div className="cutting-total-item">
-                            <span className="cutting-total-val">{result.stats.totalWastePct.toFixed(1)}%</span>
+                            <span className="cutting-total-val">{stats.totalWastePct.toFixed(1)}%</span>
                             <span className="cutting-total-label">إجمالي الهالك</span>
                         </div>
                     </div>
@@ -436,6 +556,19 @@ export function CuttingOptimizer() {
                         </p>
                     )}
 
+                    <div className="cutting-edit-bar no-print">
+                        <button type="button" className={`cutting-edit-toggle ${editMode ? 'on' : ''}`} onClick={() => { setEditMode(v => !v); setError(''); }}>
+                            ✋ {editMode ? 'إيقاف تحريك القطع' : 'تحريك القطع بإيدك'}
+                        </button>
+                        {editMode && (
+                            <>
+                                <button type="button" className="cutting-edit-toggle" onClick={handleCalculate}>↺ رجّع الترتيب التلقائي</button>
+                                <p>اسحب القطعة وهتلزق في الحواف. المس القطعة من غير سحب لتدويرها. الفاضلة (الأخضر) والهالك بيتحسبوا لحظياً. تنبيه: التحريك اليدوي ممكن يطلع ترتيب مش قابل للقص المستقيم، راجعه قبل القص.</p>
+                            </>
+                        )}
+                    </div>
+                    {error && <p className="cutting-error no-print">⚠️ {error}</p>}
+
                     {/* رسم كل لوح */}
                     {result.pack.sheets.map((sheet, si) => (
                         <div key={si} className="cutting-sheet-card">
@@ -443,8 +576,11 @@ export function CuttingOptimizer() {
                                 <strong>اللوح رقم {si + 1}</strong>
                                 <span>
                                     {sheet.placed.length} قطعة
-                                    {' • '}مستغل: {areaDisplay(result.stats.perSheet[si].used, unit)}
-                                    {' • '}هالك: {result.stats.perSheet[si].wastePct.toFixed(1)}%
+                                    {' • '}مستغل: {areaDisplay(stats.perSheet[si].used, unit)}
+                                    {' • '}هالك: {stats.perSheet[si].wastePct.toFixed(1)}%
+                                </span>
+                                <span className="cutting-offcut-line">
+                                    أكبر فاضلة: {fmtDims(stats.perSheet[si].offcut.w, stats.perSheet[si].offcut.h)} {unit === 'cm' ? 'سم' : 'مم'}
                                 </span>
                             </div>
                             <svg
@@ -453,19 +589,41 @@ export function CuttingOptimizer() {
                                 preserveAspectRatio="xMidYMid meet"
                                 role="img"
                                 aria-label={`مخطط اللوح رقم ${si + 1}`}
+                                style={editMode ? { touchAction: 'none' } : undefined}
                             >
                                 <rect x="0" y="0" width={result.sheetWmm} height={result.sheetHmm} className="cutting-svg-bg" />
+                                {stats.perSheet[si].offcut.area > 0 && (
+                                    <g pointerEvents="none">
+                                        <rect x={stats.perSheet[si].offcut.x} y={stats.perSheet[si].offcut.y}
+                                            width={stats.perSheet[si].offcut.w} height={stats.perSheet[si].offcut.h}
+                                            fill="rgba(34,197,94,0.18)" stroke="#16a34a" strokeWidth={Math.max(4, result.sheetWmm / 500)} strokeDasharray="30 18" />
+                                        {stats.perSheet[si].offcut.w > 400 && stats.perSheet[si].offcut.h > 250 && (
+                                            <text x={stats.perSheet[si].offcut.x + stats.perSheet[si].offcut.w / 2}
+                                                y={stats.perSheet[si].offcut.y + stats.perSheet[si].offcut.h / 2}
+                                                textAnchor="middle" dominantBaseline="middle"
+                                                fontSize={Math.max(24, Math.min(stats.perSheet[si].offcut.h / 5, stats.perSheet[si].offcut.w / 10))}
+                                                fill="#15803d" fontWeight="700">
+                                                {'فاضلة ' + fmtDims(stats.perSheet[si].offcut.w, stats.perSheet[si].offcut.h)}
+                                            </text>
+                                        )}
+                                    </g>
+                                )}
                                 {sheet.placed.map((p, pi) => {
                                     const hue = hueForLabel(p.label);
                                     const fontSize = Math.max(18, Math.min(p.w, p.h) / 5);
                                     const showText = p.w > 300 && p.h > 200;
                                     return (
-                                        <g key={pi}>
+                                        <g key={pi}
+                                            onPointerDown={e => onPieceDown(e, si, pi)}
+                                            onPointerMove={onPieceMove}
+                                            onPointerUp={onPieceUp}
+                                            onPointerCancel={onPieceUp}
+                                            style={editMode ? { cursor: 'grab', touchAction: 'none' } : undefined}>
                                             <rect
                                                 x={p.x} y={p.y} width={p.w} height={p.h}
                                                 fill={`hsl(${hue}, 65%, 82%)`}
-                                                stroke={`hsl(${hue}, 55%, 38%)`}
-                                                strokeWidth="6"
+                                                stroke={dragInfo && dragInfo.si === si && dragInfo.pi === pi ? (dragInfo.bad ? '#dc2626' : '#2563eb') : `hsl(${hue}, 55%, 38%)`}
+                                                strokeWidth={dragInfo && dragInfo.si === si && dragInfo.pi === pi ? 14 : 6}
                                             />
                                             {showText && (
                                                 <text
@@ -522,7 +680,8 @@ export function CuttingOptimizer() {
                         {(() => {
                             const rowH = 30;
                             const top = 62;
-                            const hH = top + (rows.length + 1) * rowH + 6;
+                            const sumTop = top + (rows.length + 1) * rowH + 22;
+                            const hH = sumTop + (result.pack.sheets.length + 1) * 22 + 4;
                             const cols = [{ x: 700, w: 300, t: 'القطعة' }, { x: 400, w: 260, t: `المقاس (${unitAr})` }, { x: 140, w: 140, t: 'العدد' }];
                             const colRight = [700, 400, 140];
                             const colW = [300, 260, 140];
@@ -557,6 +716,14 @@ export function CuttingOptimizer() {
                                             </g>
                                         );
                                     })}
+                                    <text x={svgW} y={sumTop} textAnchor="start" fontSize="15" fontWeight="700" fill="#111" fontFamily={FONT} direction="rtl">
+                                        {'الفاضلة (أكبر مستطيل فاضي) في كل لوح:'}
+                                    </text>
+                                    {result.pack.sheets.map((sh, si) => (
+                                        <text key={si} x={svgW} y={sumTop + (si + 1) * 22} textAnchor="start" fontSize="14" fill="#15803d" fontWeight="700" fontFamily={FONT} direction="rtl">
+                                            {`اللوح ${si + 1}: فاضلة ${fmtDims(stats.perSheet[si].offcut.w, stats.perSheet[si].offcut.h)} ${unitAr}`}
+                                        </text>
+                                    ))}
                                 </svg>
                             );
                         })()}
@@ -567,7 +734,7 @@ export function CuttingOptimizer() {
                                     <svg xmlns="http://www.w3.org/2000/svg" width={svgW} height="26" viewBox={`0 0 ${svgW} 26`}
                                         style={{ display: 'block', maxWidth: '100%', height: 'auto', direction: 'rtl' }}>
                                         <text x={svgW} y="18" textAnchor="start" fontSize="16" fontWeight="700" fill="#111" fontFamily={FONT} direction="rtl">
-                                            {`اللوح رقم ${si + 1} - ${sheet.placed.length} قطعة`}
+                                            {`اللوح رقم ${si + 1} - ${sheet.placed.length} قطعة - أكبر فاضلة ${fmtDims(stats.perSheet[si].offcut.w, stats.perSheet[si].offcut.h)} ${unitAr}`}
                                         </text>
                                     </svg>
                                     <svg
@@ -577,6 +744,20 @@ export function CuttingOptimizer() {
                                         style={{ display: 'block', maxWidth: '100%', height: 'auto', border: '1px solid #333' }}
                                     >
                                         <rect x="0" y="0" width={result.sheetWmm} height={result.sheetHmm} fill="#fff" />
+                                        {stats.perSheet[si].offcut.area > 0 && (
+                                            <rect x={stats.perSheet[si].offcut.x} y={stats.perSheet[si].offcut.y}
+                                                width={stats.perSheet[si].offcut.w} height={stats.perSheet[si].offcut.h}
+                                                fill="rgba(34,197,94,0.12)" stroke="#16a34a" strokeWidth={Math.max(3, result.sheetWmm / 500)} strokeDasharray="30 18" />
+                                        )}
+                                        {stats.perSheet[si].offcut.area > 0 && stats.perSheet[si].offcut.w > 250 && stats.perSheet[si].offcut.h > 120 && (() => {
+                                            const o = stats.perSheet[si].offcut;
+                                            const t = `فاضلة ${fmtDims(o.w, o.h)} ${unitAr}`;
+                                            const fsz = Math.max(20, Math.min(o.h / 3, o.w / (t.length * 0.55), result.sheetWmm / 14));
+                                            return (
+                                                <text x={o.x + o.w / 2} y={o.y + o.h / 2} textAnchor="middle" dominantBaseline="middle"
+                                                    fontSize={fsz} fontWeight="700" fill="#15803d" fontFamily={FONT}>{t}</text>
+                                            );
+                                        })()}
                                         {sheet.placed.map((p, pi) => {
                                             const hue = hueForLabel(p.label);
                                             const dims = fmtDims(p.w, p.h);

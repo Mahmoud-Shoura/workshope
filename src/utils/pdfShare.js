@@ -155,7 +155,7 @@ export async function shareInvoicePdf({
     }
 
     // Safe ASCII filename (avoid Arabic encoding issues in download)
-    const cleanSerial = (serialNumber || 'INV-1001').replace(/[#\s]/g, '');
+    const cleanSerial = ((serialNumber || 'INV-1001').replace(/[^A-Za-z0-9._-]/g, '') || 'INV-1001');
     const fileName = `${fileNamePrefix || 'Invoice'}_${cleanSerial}.pdf`;
 
     // ─────────────────────────────────────────────────────────────

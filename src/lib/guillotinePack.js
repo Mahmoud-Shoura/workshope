@@ -11,9 +11,11 @@
  * كل الأبعاد الداخلية بالمليمتر.
  */
 
+import { largestFreeRect } from './offcut.js';
+
 const MAX_EXPANDED_PIECES = 1000;
 
-function placeInRect(sheet, rectIdx, item, cand, kerf) {
+function placeInRect(sheet, rectIdx, item, cand, kerf, split = 'V') {
     const r = sheet.freeRects[rectIdx];
     sheet.freeRects.splice(rectIdx, 1);
     sheet.placed.push({
@@ -24,17 +26,43 @@ function placeInRect(sheet, rectIdx, item, cand, kerf) {
         label: item.label,
         rotated: cand.rot,
     });
-    // القطع الأول (رأسي): يفصل الشريط اليمين بكامل ارتفاع المستطيل الحالي
     const rightW = r.w - cand.w - kerf;
-    if (rightW > 0) {
-        sheet.freeRects.push({ x: r.x + cand.w + kerf, y: r.y, w: rightW, h: r.h });
-    }
-    // القطع الثاني (أفقي): على الشريط الشمال الباقي فقط (بعرض القطعة)
-    // - ملاحظة مهمة: لو خلينا الشريط العلوي بكامل العرض هيتداخل مع الشريط اليمين
     const topH = r.h - cand.h - kerf;
-    if (topH > 0) {
-        sheet.freeRects.push({ x: r.x, y: r.y + cand.h + kerf, w: cand.w, h: topH });
+    // الخيار V: الشريط اليمين بكامل الارتفاع + الشريط العلوي بعرض القطعة
+    // الخيار H: الشريط العلوي بكامل العرض + الشريط اليمين بارتفاع القطعة
+    const build = (mode) => {
+        const out = [];
+        if (mode === 'V') {
+            if (rightW > 0) out.push({ x: r.x + cand.w + kerf, y: r.y, w: rightW, h: r.h });
+            if (topH > 0) out.push({ x: r.x, y: r.y + cand.h + kerf, w: cand.w, h: topH });
+        } else {
+            if (rightW > 0) out.push({ x: r.x + cand.w + kerf, y: r.y, w: rightW, h: cand.h });
+            if (topH > 0) out.push({ x: r.x, y: r.y + cand.h + kerf, w: r.w, h: topH });
+        }
+        return out;
+    };
+    let mode = split;
+    if (split === 'SAS') mode = rightW <= topH ? 'H' : 'V';
+    else if (split === 'LAS') mode = rightW <= topH ? 'V' : 'H';
+    else if (split === 'MAXA') {
+        const big = (rs) => rs.reduce((m, x) => Math.max(m, x.w * x.h), 0);
+        mode = big(build('V')) >= big(build('H')) ? 'V' : 'H';
     }
+    sheet.freeRects.push(...build(mode));
+}
+
+export const SORTS = {
+    max: (a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h) || (b.w * b.h) - (a.w * a.h),
+    area: (a, b) => (b.w * b.h) - (a.w * a.h) || Math.max(b.w, b.h) - Math.max(a.w, a.h),
+    h: (a, b) => b.h - a.h || b.w - a.w,
+    w: (a, b) => b.w - a.w || b.h - a.h,
+};
+
+export function fitScore(fit, r, cand, areaLeft) {
+    if (fit === 'baf') return areaLeft;
+    if (fit === 'blsf') return Math.max(r.w - cand.w, r.h - cand.h);
+    if (fit === 'bl') return r.y * 100000 + r.x + areaLeft / 1e9;
+    return Math.min(r.w - cand.w, r.h - cand.h); // bssf
 }
 
 function orientations(item, allowRotation) {
@@ -55,7 +83,7 @@ function orientations(item, allowRotation) {
  * @param {boolean} args.allowRotation
  * @returns {{sheets: Array, unplaced: Array, error?: string}}
  */
-export function packGuillotine({ sheetW, sheetH, kerf = 3, pieces, allowRotation = true }) {
+function packGuillotineOne({ sheetW, sheetH, kerf = 3, pieces, allowRotation = true }, opt = {}) {
     if (!(sheetW > 0) || !(sheetH > 0)) {
         return { sheets: [], unplaced: [], error: 'أبعاد اللوح غير صحيحة' };
     }
@@ -74,9 +102,7 @@ export function packGuillotine({ sheetW, sheetH, kerf = 3, pieces, allowRotation
         return { sheets: [], unplaced: [], error: `عدد القطع كبير جداً (${items.length}). الحد الأقصى ${MAX_EXPANDED_PIECES} قطعة.` };
     }
     // Biggest first: better packing for greedy
-    items.sort((a, b) =>
-        Math.max(b.w, b.h) - Math.max(a.w, a.h) || (b.w * b.h) - (a.w * a.h)
-    );
+    items.sort(SORTS[opt.sort || 'max']);
 
     const sheets = [];
     const unplaced = [];
@@ -90,8 +116,8 @@ export function packGuillotine({ sheetW, sheetH, kerf = 3, pieces, allowRotation
                 const r = free[fi];
                 for (const cand of orientations(item, allowRotation)) {
                     if (cand.w <= r.w && cand.h <= r.h) {
-                        const score = Math.min(r.w - cand.w, r.h - cand.h);
                         const areaLeft = (r.w * r.h) - (cand.w * cand.h);
+                        const score = fitScore(opt.fit || 'bssf', r, cand, areaLeft);
                         if (!best || score < best.score || (score === best.score && areaLeft < best.areaLeft)) {
                             best = { sheetIdx: si, rectIdx: fi, ...cand, score, areaLeft };
                         }
@@ -101,7 +127,7 @@ export function packGuillotine({ sheetW, sheetH, kerf = 3, pieces, allowRotation
         }
 
         if (best) {
-            placeInRect(sheets[best.sheetIdx], best.rectIdx, item, best, k);
+            placeInRect(sheets[best.sheetIdx], best.rectIdx, item, best, k, opt.split || 'V');
             continue;
         }
 
@@ -113,7 +139,7 @@ export function packGuillotine({ sheetW, sheetH, kerf = 3, pieces, allowRotation
         }
         const sheet = { freeRects: [{ x: 0, y: 0, w: sheetW, h: sheetH }], placed: [] };
         sheets.push(sheet);
-        placeInRect(sheet, 0, item, fit, k);
+        placeInRect(sheet, 0, item, fit, k, opt.split || 'V');
     }
 
     return { sheets, unplaced };
@@ -231,6 +257,7 @@ export function computeStats(result, sheetW, sheetH) {
         const used = s.placed.reduce((sum, p) => sum + p.w * p.h, 0);
         const waste = sheetArea - used;
         return {
+            offcut: largestFreeRect(s.placed, sheetW, sheetH),
             used,
             waste,
             wastePct: sheetArea > 0 ? (waste / sheetArea) * 100 : 0,
@@ -247,4 +274,43 @@ export function computeStats(result, sheetW, sheetH) {
         totalWastePct: totalArea > 0 ? ((totalArea - totalUsed) / totalArea) * 100 : 0,
         pieceCount: result.sheets.reduce((n, s) => n + s.placed.length, 0),
     };
+}
+
+
+/** نقيّم التوزيع: أقل ألواح، وبعدين أكبر فاضلة واحدة (عشان تنفع لمقاسات بعد كده) */
+export function layoutScore(result, sheetW, sheetH) {
+    let maxOff = 0;
+    let used = 0;
+    for (const sh of result.sheets) {
+        const o = largestFreeRect(sh.placed, sheetW, sheetH);
+        if (o.area > maxOff) maxOff = o.area;
+        for (const p of sh.placed) used += p.w * p.h;
+    }
+    return { sheets: result.sheets.length, unplaced: result.unplaced.length, maxOff, used };
+}
+
+export function betterLayout(a, b) {
+    // true لو a أحسن من b
+    if (a.unplaced !== b.unplaced) return a.unplaced < b.unplaced;
+    if (a.sheets !== b.sheets) return a.sheets < b.sheets;
+    return a.maxOff > b.maxOff;
+}
+
+/** بنجرب كذا طريقة ترتيب ونختار الأفضل */
+export function packGuillotine(args) {
+    const first = packGuillotineOne(args, {});
+    if (first.error) return first;
+    const count = (args.pieces || []).reduce((n, p) => n + Math.max(0, Math.floor(Number(p.qty) || 0)), 0);
+    const sorts = count > 300 ? ['max'] : ['max', 'area', 'h', 'w'];
+    const fits = count > 300 ? ['bssf', 'bl'] : ['bssf', 'baf', 'blsf', 'bl'];
+    const splits = ['V', 'H', 'SAS', 'LAS', 'MAXA'];
+    let best = first;
+    let bestScore = layoutScore(first, args.sheetW, args.sheetH);
+    for (const sort of sorts) for (const fit of fits) for (const split of splits) {
+        const r = packGuillotineOne(args, { sort, fit, split });
+        if (r.error) continue;
+        const sc = layoutScore(r, args.sheetW, args.sheetH);
+        if (betterLayout(sc, bestScore)) { best = r; bestScore = sc; }
+    }
+    return best;
 }

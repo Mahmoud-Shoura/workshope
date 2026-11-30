@@ -12,7 +12,7 @@
  * كل الأبعاد الداخلية بالمليمتر.
  */
 
-import { assertNoOverlap, assertInsideBounds } from './guillotinePack.js';
+import { assertNoOverlap, assertInsideBounds, SORTS, fitScore, layoutScore, betterLayout } from './guillotinePack.js';
 
 const MAX_EXPANDED_PIECES = 1000;
 
@@ -57,7 +57,7 @@ function splitFreeRects(freeRects, p) {
  * packs pieces into sheets WITHOUT the guillotine constraint (free nesting).
  * Same signature and result shape as packGuillotine.
  */
-export function packFree({ sheetW, sheetH, kerf = 3, pieces, allowRotation = true }) {
+function packFreeOne({ sheetW, sheetH, kerf = 3, pieces, allowRotation = true }, opt = {}) {
     if (!(sheetW > 0) || !(sheetH > 0)) {
         return { sheets: [], unplaced: [], error: 'أبعاد اللوح غير صحيحة' };
     }
@@ -76,9 +76,7 @@ export function packFree({ sheetW, sheetH, kerf = 3, pieces, allowRotation = tru
         return { sheets: [], unplaced: [], error: `عدد القطع كبير جداً (${items.length}). الحد الأقصى ${MAX_EXPANDED_PIECES} قطعة.` };
     }
     // Biggest first: better packing for greedy
-    items.sort((a, b) =>
-        Math.max(b.w, b.h) - Math.max(a.w, a.h) || (b.w * b.h) - (a.w * a.h)
-    );
+    items.sort(SORTS[opt.sort || 'max']);
 
     const sheets = [];
     const unplaced = [];
@@ -93,11 +91,13 @@ export function packFree({ sheetW, sheetH, kerf = 3, pieces, allowRotation = tru
                 for (const cand of orientations(item, allowRotation)) {
                     if (cand.w <= r.w && cand.h <= r.h) {
                         // نقيّم المكان بعد خصم الفاقد حوالين القطعة
-                        const score = Math.min(
-                            Math.max(r.w - (cand.w + k), 0),
-                            Math.max(r.h - (cand.h + k), 0)
-                        );
                         const areaLeft = (r.w * r.h) - (cand.w * cand.h);
+                        const score = opt.fit && opt.fit !== 'bssf'
+                            ? fitScore(opt.fit, r, cand, areaLeft)
+                            : Math.min(
+                                Math.max(r.w - (cand.w + k), 0),
+                                Math.max(r.h - (cand.h + k), 0)
+                            );
                         if (!best || score < best.score || (score === best.score && areaLeft < best.areaLeft)) {
                             best = { sheetIdx: si, rectIdx: fi, ...cand, score, areaLeft };
                         }
@@ -153,6 +153,23 @@ export function packFree({ sheetW, sheetH, kerf = 3, pieces, allowRotation = tru
     }
 
     return { sheets, unplaced };
+}
+
+export function packFree(args) {
+    const first = packFreeOne(args, {});
+    if (first.error) return first;
+    const count = (args.pieces || []).reduce((n, p) => n + Math.max(0, Math.floor(Number(p.qty) || 0)), 0);
+    const sorts = count > 300 ? ['max'] : ['max', 'area', 'h', 'w'];
+    const fits = ['bssf', 'baf', 'blsf', 'bl'];
+    let best = first;
+    let bestScore = layoutScore(first, args.sheetW, args.sheetH);
+    for (const sort of sorts) for (const fit of fits) {
+        const r = packFreeOne(args, { sort, fit });
+        if (r.error) continue;
+        const sc = layoutScore(r, args.sheetW, args.sheetH);
+        if (betterLayout(sc, bestScore)) { best = r; bestScore = sc; }
+    }
+    return best;
 }
 
 /** فحوصات الأمان للوضع الحر في وضع التطوير فقط: لا تداخل وداخل الحدود (قيد الجلوتين لا ينطبق هنا) */
