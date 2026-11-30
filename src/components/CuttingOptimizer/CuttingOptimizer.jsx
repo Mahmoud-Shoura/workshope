@@ -346,6 +346,55 @@ export function CuttingOptimizer() {
         }
     };
 
+    // رسم كل الفواضل: الأكبر أخضر غامق، والباقي أخضر فاتح بالمقاس أو بالرقم، والهالك الصغير رمادي
+    const offcutShapes = (st, W, H, font, screen) => {
+        const unitAr = unit === 'cm' ? 'سم' : 'مم';
+        const sw = Math.max(screen ? 4 : 3, W / 500);
+        return (
+            <g pointerEvents="none">
+                {(st.slivers || []).map((r, i) => (
+                    <rect key={'s' + i} x={r.x} y={r.y} width={r.w} height={r.h} fill="rgba(120,120,120,0.28)" stroke="#777" strokeWidth={sw / 2} />
+                ))}
+                {(st.offcuts || []).map((r, i) => {
+                    const main = i === 0;
+                    const size = fmtDims(r.w, r.h);
+                    const full = main ? `فاضلة ${size} ${unitAr}` : size;
+                    const fitsFull = r.w > W * 0.1 && r.h > H * 0.055;
+                    const fsz = Math.min(r.h / 2.4, r.w / (full.length * 0.55), W / 16);
+                    const fitsNum = Math.min(r.w, r.h) > W * 0.022;
+                    return (
+                        <g key={'o' + i}>
+                            <rect x={r.x} y={r.y} width={r.w} height={r.h}
+                                fill={main ? 'rgba(34,197,94,0.28)' : 'rgba(34,197,94,0.16)'} stroke="#16a34a" strokeWidth={sw} strokeDasharray="30 18" />
+                            {fitsFull && fsz > W * 0.012 && (
+                                <text x={r.x + r.w / 2} y={r.y + r.h / 2} textAnchor="middle" dominantBaseline="middle"
+                                    fontSize={fsz} fontWeight="700" fill="#15803d" fontFamily={font || undefined}>{full}</text>
+                            )}
+                            {!(fitsFull && fsz > W * 0.012) && fitsNum && (
+                                <text x={r.x + r.w / 2} y={r.y + r.h / 2} textAnchor="middle" dominantBaseline="middle"
+                                    fontSize={Math.max(W / 60, Math.min(r.w, r.h) * 0.7)} fontWeight="700" fill="#15803d" fontFamily={font || undefined}>{'#' + (i + 1)}</text>
+                            )}
+                        </g>
+                    );
+                })}
+            </g>
+        );
+    };
+    // سطر الشرح للفواضل اللي اتكتب لها رقم بس
+    const offcutLegend = (st, W, H) => {
+        const unitAr = unit === 'cm' ? 'سم' : 'مم';
+        const parts = [];
+        (st.offcuts || []).forEach((r, i) => {
+            const main = i === 0;
+            const full = main ? `فاضلة ${fmtDims(r.w, r.h)} ${unitAr}` : fmtDims(r.w, r.h);
+            const fsz = Math.min(r.h / 2.4, r.w / (full.length * 0.55), W / 16);
+            const fitsFull = r.w > W * 0.1 && r.h > H * 0.055 && fsz > W * 0.012;
+            if (!fitsFull) parts.push(`#${i + 1}: ${fmtDims(r.w, r.h)} ${unitAr}`);
+        });
+        const note = (st.slivers || []).length ? ' | الرمادي: هالك أقل من 5 سم' : '';
+        return parts.length ? 'فواضل صغيرة: ' + parts.join(' ، ') + note : (note ? note.slice(3) : '');
+    };
+
     const fmtDims = (wMm, hMm) => `${fromMm(wMm, unit)}×${fromMm(hMm, unit)}`;
 
     return (
@@ -592,22 +641,7 @@ export function CuttingOptimizer() {
                                 style={editMode ? { touchAction: 'none' } : undefined}
                             >
                                 <rect x="0" y="0" width={result.sheetWmm} height={result.sheetHmm} className="cutting-svg-bg" />
-                                {stats.perSheet[si].offcut.area > 0 && (
-                                    <g pointerEvents="none">
-                                        <rect x={stats.perSheet[si].offcut.x} y={stats.perSheet[si].offcut.y}
-                                            width={stats.perSheet[si].offcut.w} height={stats.perSheet[si].offcut.h}
-                                            fill="rgba(34,197,94,0.18)" stroke="#16a34a" strokeWidth={Math.max(4, result.sheetWmm / 500)} strokeDasharray="30 18" />
-                                        {stats.perSheet[si].offcut.w > 400 && stats.perSheet[si].offcut.h > 250 && (
-                                            <text x={stats.perSheet[si].offcut.x + stats.perSheet[si].offcut.w / 2}
-                                                y={stats.perSheet[si].offcut.y + stats.perSheet[si].offcut.h / 2}
-                                                textAnchor="middle" dominantBaseline="middle"
-                                                fontSize={Math.max(24, Math.min(stats.perSheet[si].offcut.h / 5, stats.perSheet[si].offcut.w / 10))}
-                                                fill="#15803d" fontWeight="700">
-                                                {'فاضلة ' + fmtDims(stats.perSheet[si].offcut.w, stats.perSheet[si].offcut.h)}
-                                            </text>
-                                        )}
-                                    </g>
-                                )}
+                                {offcutShapes(stats.perSheet[si], result.sheetWmm, result.sheetHmm, null, true)}
                                 {sheet.placed.map((p, pi) => {
                                     const hue = hueForLabel(p.label);
                                     const fontSize = Math.max(18, Math.min(p.w, p.h) / 5);
@@ -653,6 +687,9 @@ export function CuttingOptimizer() {
                                     );
                                 })}
                             </svg>
+                            {offcutLegend(stats.perSheet[si], result.sheetWmm, result.sheetHmm) && (
+                                <p className="cutting-offcut-legend">{offcutLegend(stats.perSheet[si], result.sheetWmm, result.sheetHmm)}</p>
+                            )}
                         </div>
                     ))}
 
@@ -721,7 +758,7 @@ export function CuttingOptimizer() {
                                     </text>
                                     {result.pack.sheets.map((sh, si) => (
                                         <text key={si} x={svgW} y={sumTop + (si + 1) * 22} textAnchor="start" fontSize="14" fill="#15803d" fontWeight="700" fontFamily={FONT} direction="rtl">
-                                            {`اللوح ${si + 1}: فاضلة ${fmtDims(stats.perSheet[si].offcut.w, stats.perSheet[si].offcut.h)} ${unitAr}`}
+                                            {`اللوح ${si + 1}: فاضلة ${fmtDims(stats.perSheet[si].offcut.w, stats.perSheet[si].offcut.h)} ${unitAr}${stats.perSheet[si].offcuts.length > 1 ? ` (+${stats.perSheet[si].offcuts.length - 1} فواضل أصغر)` : ''}`}
                                         </text>
                                     ))}
                                 </svg>
@@ -744,26 +781,13 @@ export function CuttingOptimizer() {
                                         style={{ display: 'block', maxWidth: '100%', height: 'auto', border: '1px solid #333' }}
                                     >
                                         <rect x="0" y="0" width={result.sheetWmm} height={result.sheetHmm} fill="#fff" />
-                                        {stats.perSheet[si].offcut.area > 0 && (
-                                            <rect x={stats.perSheet[si].offcut.x} y={stats.perSheet[si].offcut.y}
-                                                width={stats.perSheet[si].offcut.w} height={stats.perSheet[si].offcut.h}
-                                                fill="rgba(34,197,94,0.12)" stroke="#16a34a" strokeWidth={Math.max(3, result.sheetWmm / 500)} strokeDasharray="30 18" />
-                                        )}
-                                        {stats.perSheet[si].offcut.area > 0 && stats.perSheet[si].offcut.w > 250 && stats.perSheet[si].offcut.h > 120 && (() => {
-                                            const o = stats.perSheet[si].offcut;
-                                            const t = `فاضلة ${fmtDims(o.w, o.h)} ${unitAr}`;
-                                            const fsz = Math.max(20, Math.min(o.h / 3, o.w / (t.length * 0.55), result.sheetWmm / 14));
-                                            return (
-                                                <text x={o.x + o.w / 2} y={o.y + o.h / 2} textAnchor="middle" dominantBaseline="middle"
-                                                    fontSize={fsz} fontWeight="700" fill="#15803d" fontFamily={FONT}>{t}</text>
-                                            );
-                                        })()}
+                                        {offcutShapes(stats.perSheet[si], result.sheetWmm, result.sheetHmm, FONT, false)}
                                         {sheet.placed.map((p, pi) => {
                                             const hue = hueForLabel(p.label);
                                             const dims = fmtDims(p.w, p.h);
                                             const name = (p.label || '').trim();
                                             // حجم الخط يتظبط على حسب القطعة عشان النص يتحط جواها
-                                            const fs = Math.max(14, Math.min(p.h / 3, (p.w / (dims.length * 0.62)) , result.sheetWmm / 22));
+                                            const fs = Math.max(14, Math.min(p.h / 3, (p.w / (dims.length * 0.62)), result.sheetWmm / 22));
                                             const cx = p.x + p.w / 2;
                                             const cy = p.y + p.h / 2;
                                             return (
@@ -784,6 +808,11 @@ export function CuttingOptimizer() {
                                             );
                                         })}
                                     </svg>
+                                    {offcutLegend(stats.perSheet[si], result.sheetWmm, result.sheetHmm) && (
+                                        <div style={{ fontSize: 12, fontWeight: 700, color: '#15803d', marginTop: 4, direction: 'rtl' }}>
+                                            {offcutLegend(stats.perSheet[si], result.sheetWmm, result.sheetHmm)}
+                                        </div>
+                                    )}
                                 </div>
                             );
                         })}

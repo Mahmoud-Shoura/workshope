@@ -11,7 +11,7 @@
  * كل الأبعاد الداخلية بالمليمتر.
  */
 
-import { largestFreeRect } from './offcut.js';
+import { largestFreeRect, decomposeFree } from './offcut.js';
 
 const MAX_EXPANDED_PIECES = 1000;
 
@@ -202,12 +202,12 @@ export function assertGuillotineFeasible(sheets, sheetW, sheetH) {
         const v = tryCut(r => r.x, r => r.w, bounds.x, bounds.x + bounds.w);
         if (v) {
             return canSeparate(v.left, { x: bounds.x, y: bounds.y, w: v.line - bounds.x, h: bounds.h }) &&
-                   canSeparate(v.right, { x: v.line, y: bounds.y, w: bounds.x + bounds.w - v.line, h: bounds.h });
+                canSeparate(v.right, { x: v.line, y: bounds.y, w: bounds.x + bounds.w - v.line, h: bounds.h });
         }
         const h = tryCut(r => r.y, r => r.h, bounds.y, bounds.y + bounds.h);
         if (h) {
             return canSeparate(h.left, { x: bounds.x, y: bounds.y, w: bounds.w, h: h.line - bounds.y }) &&
-                   canSeparate(h.right, { x: bounds.x, y: h.line, w: bounds.w, h: bounds.y + bounds.h - h.line });
+                canSeparate(h.right, { x: bounds.x, y: h.line, w: bounds.w, h: bounds.y + bounds.h - h.line });
         }
         return false;
     };
@@ -256,8 +256,12 @@ export function computeStats(result, sheetW, sheetH) {
     const perSheet = result.sheets.map((s) => {
         const used = s.placed.reduce((sum, p) => sum + p.w * p.h, 0);
         const waste = sheetArea - used;
+        const dec = decomposeFree(s.placed, sheetW, sheetH);
+        const main = dec.offcuts[0] || largestFreeRect(s.placed, sheetW, sheetH);
         return {
-            offcut: largestFreeRect(s.placed, sheetW, sheetH),
+            offcut: main,
+            offcuts: dec.offcuts,
+            slivers: dec.slivers,
             used,
             waste,
             wastePct: sheetArea > 0 ? (waste / sheetArea) * 100 : 0,

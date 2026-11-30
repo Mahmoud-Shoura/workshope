@@ -46,3 +46,24 @@ export function largestFreeRect(placed, sheetW, sheetH) {
     }
     return best;
 }
+
+/**
+ * بنغطي كل المساحة الفاضية في اللوح بمستطيلات فاضلة لا تتداخل:
+ * كل مرة ناخد أكبر مستطيل فاضي ونعتبره مشغول ونكرر.
+ * الفواضل اللي أقصر ضلع فيها أقل من minSide (افتراضي 50 مم = 5 سم) بتتحط كـ "هالك" مش فاضلة.
+ * الفتحات الصغيرة جداً (أقل من 25 سم² أو فاقد القص) بتتجاهل.
+ */
+export function decomposeFree(placed, sheetW, sheetH, minSide = 50) {
+    const occupied = placed.map(p => ({ x: p.x, y: p.y, w: p.w, h: p.h }));
+    const found = [];
+    const maxIter = placed.length > 60 ? 10 : 30;
+    for (let i = 0; i < maxIter; i++) {
+        const r = largestFreeRect(occupied, sheetW, sheetH);
+        if (!(r.area >= 2500) || Math.min(r.w, r.h) < 3.5) break;
+        found.push(r);
+        occupied.push({ x: r.x, y: r.y, w: r.w, h: r.h });
+    }
+    const offcuts = found.filter(r => Math.min(r.w, r.h) >= minSide);
+    const slivers = found.filter(r => Math.min(r.w, r.h) < minSide);
+    return { offcuts, slivers };
+}
