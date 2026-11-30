@@ -1,7 +1,7 @@
 /**
- * تقطيع الألواح - Guillotine bin packing
+ * تقطيع الخامات - Guillotine bin packing
  *
- * الألواح زي الزجاج وألواح الخشب المقصوصة بقطع كامل: كل قطع يجب أن يكون من حافة لحافة في اللوح الحالي،
+ * الخامات زي الزجاج وخامات الخشب المقصوصة بقطع كامل: كل قطع يجب أن يكون من حافة لحافة في الخامة الحالي،
  * ولا يمكن إخراج قطعة من داخل قطعة أخرى. لذلك نستخدم تقسيم "الجلوتين":
  * عند وضع قطعة في ركن مستطيل فاضي، نقسم الباقي بقطعين كاملين:
  *   1) قطع رأسي يفصل الشريط اليمين (بكامل ارتفاع المستطيل)
@@ -85,7 +85,7 @@ function orientations(item, allowRotation) {
  */
 function packGuillotineOne({ sheetW, sheetH, kerf = 3, pieces, allowRotation = true }, opt = {}) {
     if (!(sheetW > 0) || !(sheetH > 0)) {
-        return { sheets: [], unplaced: [], error: 'أبعاد اللوح غير صحيحة' };
+        return { sheets: [], unplaced: [], error: 'أبعاد الخامة غير صحيحة' };
     }
     const k = Math.max(0, Number(kerf) || 0);
 
@@ -147,7 +147,7 @@ function packGuillotineOne({ sheetW, sheetH, kerf = 3, pieces, allowRotation = t
 
 /* ═══════════ فحوصات الأمان (وضع التطوير) ═══════════ */
 
-/** لا يوجد تداخل بين أي قطعتين في نفس اللوح */
+/** لا يوجد تداخل بين أي قطعتين في نفس الخامة */
 export function assertNoOverlap(sheets) {
     const errors = [];
     sheets.forEach((sheet, si) => {
@@ -202,12 +202,12 @@ export function assertGuillotineFeasible(sheets, sheetW, sheetH) {
         const v = tryCut(r => r.x, r => r.w, bounds.x, bounds.x + bounds.w);
         if (v) {
             return canSeparate(v.left, { x: bounds.x, y: bounds.y, w: v.line - bounds.x, h: bounds.h }) &&
-                canSeparate(v.right, { x: v.line, y: bounds.y, w: bounds.x + bounds.w - v.line, h: bounds.h });
+                   canSeparate(v.right, { x: v.line, y: bounds.y, w: bounds.x + bounds.w - v.line, h: bounds.h });
         }
         const h = tryCut(r => r.y, r => r.h, bounds.y, bounds.y + bounds.h);
         if (h) {
             return canSeparate(h.left, { x: bounds.x, y: bounds.y, w: bounds.w, h: h.line - bounds.y }) &&
-                canSeparate(h.right, { x: bounds.x, y: h.line, w: bounds.w, h: bounds.y + bounds.h - h.line });
+                   canSeparate(h.right, { x: bounds.x, y: h.line, w: bounds.w, h: bounds.y + bounds.h - h.line });
         }
         return false;
     };
@@ -221,7 +221,7 @@ export function assertGuillotineFeasible(sheets, sheetW, sheetH) {
     return errors;
 }
 
-/** كل القطع داخل حدود اللوح */
+/** كل القطع داخل حدود الخامة */
 export function assertInsideBounds(sheets, sheetW, sheetH) {
     const errors = [];
     sheets.forEach((sheet, si) => {
@@ -250,7 +250,7 @@ export function devVerifyLayout(result, sheetW, sheetH) {
     }
 }
 
-/** إحصائيات اللوح الواحد والإجمالي */
+/** إحصائيات الخامة الواحد والإجمالي */
 export function computeStats(result, sheetW, sheetH) {
     const sheetArea = sheetW * sheetH;
     const perSheet = result.sheets.map((s) => {
@@ -281,7 +281,7 @@ export function computeStats(result, sheetW, sheetH) {
 }
 
 
-/** نقيّم التوزيع: أقل ألواح، وبعدين أكبر فاضلة واحدة (عشان تنفع لمقاسات بعد كده) */
+/** نقيّم التوزيع: أقل خامات، وبعدين أكبر فاضلة واحدة (عشان تنفع لمقاسات بعد كده) */
 export function layoutScore(result, sheetW, sheetH) {
     let maxOff = 0;
     let used = 0;

@@ -160,7 +160,14 @@ export function CuttingOptimizer() {
 
     const addPiece = () => {
         nextId.current += 1;
-        setPieces(prev => [...prev, { id: nextId.current, label: '', w: '', h: '', qty: '1' }]);
+        // الصف الجديد بيتضاف فوق (قبل القطع الموجودة) عشان ميحتاجش سكرول لتحت
+        setPieces(prev => [{ id: nextId.current, label: '', w: '', h: '', qty: '1' }, ...prev]);
+        setTimeout(() => {
+            const row = document.querySelector('.cutting-pieces-list .cutting-piece-row');
+            const inp = row && row.querySelectorAll('input[type="text"]')[1];
+            if (inp) { inp.focus({ preventScroll: true }); }
+            if (row) { row.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+        }, 50);
     };
 
     const removePiece = (id) => {
@@ -183,7 +190,7 @@ export function CuttingOptimizer() {
             .filter(p => p.w > 0 && p.h > 0 && p.qty > 0);
 
         if (!(sheetWmm > 0) || !(sheetHmm > 0)) {
-            setError('برجاء إدخال أبعاد اللوح صحيحة');
+            setError('برجاء إدخال أبعاد الخامة صحيحة');
             setResult(null);
             return;
         }
@@ -223,7 +230,7 @@ export function CuttingOptimizer() {
         });
     };
 
-    // ═══ تحريك القطع على اللوح بالسحب ═══
+    // ═══ تحريك القطع على الخامة بالسحب ═══
     const kerfMm = () => Math.max(0, parseFloat(kerf) || 0);
     const hits = (a, b, k) => a.x < b.x + b.w + k && b.x < a.x + a.w + k && a.y < b.y + b.h + k && b.y < a.y + a.h + k;
     const collides = (sheet, pi, box) => sheet.placed.some((o, i) => i !== pi && hits(box, o, kerfMm() - 0.001 > 0 ? kerfMm() : 0));
@@ -270,7 +277,7 @@ export function CuttingOptimizer() {
         let ny = d.oy + (pt.y - d.sy);
         nx = Math.max(0, Math.min(W - p.w, nx));
         ny = Math.max(0, Math.min(H - p.h, ny));
-        // مغناطيس: يلزق في حواف اللوح والقطع التانية (حوالي 14 بكسل على الشاشة)
+        // مغناطيس: يلزق في حواف الخامة والقطع التانية (حوالي 14 بكسل على الشاشة)
         const snap = 14 * pt.scale;
         const k = kerfMm();
         let bestX = null, bestY = null;
@@ -331,13 +338,13 @@ export function CuttingOptimizer() {
             const dateStr = new Date().toISOString().slice(0, 10);
             await shareInvoicePdf({
                 element: printRef.current,
-                customerName: 'تقطيع ألواح',
+                customerName: 'تقطيع خامات',
                 phoneNumber: '',
                 serialNumber: `CUT-${(jobSource?.serial || dateStr).replace(/[^A-Za-z0-9._-]/g, '')}-${fromMm(result.sheetWmm, 'cm')}x${fromMm(result.sheetHmm, 'cm')}`,
-                workshopName: printSettings?.workshop_name || 'الورشة',
+                workshopName: printSettings?.workshop_name || 'النشاط',
                 fileNamePrefix: 'Cutting',
-                shareTitle: `تقطيع ألواح ${dateStr} - ${printSettings?.workshop_name || 'الورشة'}`,
-                shareText: `مرفق مخطط تقطيع الألواح (${stats.sheetCount} لوح، ${stats.pieceCount} قطعة) من ${printSettings?.workshop_name || 'الورشة'}`,
+                shareTitle: `تقطيع خامات ${dateStr} - ${printSettings?.workshop_name || 'النشاط'}`,
+                shareText: `مرفق مخطط تقطيع الخامات (${stats.sheetCount} خامة، ${stats.pieceCount} قطعة) من ${printSettings?.workshop_name || 'النشاط'}`,
             });
         } catch (e) {
             setError(e.message || 'فشل إنشاء ملف الـ PDF');
@@ -403,10 +410,10 @@ export function CuttingOptimizer() {
             <div className="cutting-inputs-card no-print">
                 <h2 className="cutting-title">
                     <Scissors size={22} />
-                    تقطيع الألواح
+                    تقطيع الخامات
                 </h2>
                 <p className="cutting-hint">
-                    أدخل مقاس اللوح والقطع المطلوبة، والبرنامج هيرتبها على الألواح. اختار طريقة القطع المناسبة لخامتك: مستقيم للزجاج، أو حر للخشب.
+                    أدخل مقاس الخامة والقطع المطلوبة، والبرنامج هيرتبها على الخامات. اختار طريقة القطع المناسبة لخامتك: مستقيم (قصات كاملة من طرف لطرف)، أو حر (القطع بتتوزع بحرية).
                 </p>
 
                 <div className="cutting-invoice-box">
@@ -443,11 +450,11 @@ export function CuttingOptimizer() {
 
                 <div className="cutting-sheet-row">
                     <div className="cutting-field">
-                        <label>عرض اللوح</label>
+                        <label>عرض الخامة</label>
                         <input type="number" min="0" value={sheetW} onChange={e => setSheetW(e.target.value)} placeholder="321" />
                     </div>
                     <div className="cutting-field">
-                        <label>طول اللوح</label>
+                        <label>طول الخامة</label>
                         <input type="number" min="0" value={sheetH} onChange={e => setSheetH(e.target.value)} placeholder="225" />
                     </div>
                     <div className="cutting-field">
@@ -464,15 +471,15 @@ export function CuttingOptimizer() {
                     <div className="cutting-field cutting-field-mode">
                         <label>طريقة القطع</label>
                         <div className="cutting-unit-toggle">
-                            <button type="button" className={cuttingMode === 'straight' ? 'active' : ''} onClick={() => switchCuttingMode('straight')}>مستقيم (زجاج)</button>
-                            <button type="button" className={cuttingMode === 'free' ? 'active' : ''} onClick={() => switchCuttingMode('free')}>حر (خشب)</button>
+                            <button type="button" className={cuttingMode === 'straight' ? 'active' : ''} onClick={() => switchCuttingMode('straight')}>مستقيم</button>
+                            <button type="button" className={cuttingMode === 'free' ? 'active' : ''} onClick={() => switchCuttingMode('free')}>حر</button>
                         </div>
                     </div>
                 </div>
                 <p className="cutting-hint cutting-mode-note">
                     {cuttingMode === 'free'
-                        ? 'التقطيع الحر: القطع بتتوزع بأي شكل على اللوح، وممكن قطعة تتقص من داخل الفراغ اللي حوالين قطعة تانية (مناسب للخشب وألواح الـ MDF).'
-                        : 'القطع المستقيم: كل قصة خط مستقيم من الطرف للطرف زي قص الزجاج بالظبط، ومفيش قطعة بتتاخد من داخل قطعة تانية.'}
+                        ? 'التقطيع الحر: القطع بتتوزع بأي شكل على الخامة، وممكن قطعة تتقص من داخل الفراغ اللي حوالين قطعة تانية (مناسب للخامات اللي بتتقص بحرية).'
+                        : 'القطع المستقيم: كل قصة خط مستقيم من الطرف للطرف بالظبط، ومفيش قطعة بتتاخد من داخل قطعة تانية.'}
                 </p>
 
                 <label className="cutting-rotation-toggle">
@@ -548,12 +555,12 @@ export function CuttingOptimizer() {
             {result && (
                 <div className="cutting-results" ref={resultsRef}>
                     <div className="cutting-results-head">
-                        <h3>نتيجة التقطيع - {printSettings?.workshop_name || 'الورشة'}</h3>
+                        <h3>نتيجة التقطيع - {printSettings?.workshop_name || 'النشاط'}</h3>
                         <p>
-                            اللوح: {fmtDims(result.sheetWmm, result.sheetHmm)} {unit === 'cm' ? 'سم' : 'مم'}
+                            الخامة: {fmtDims(result.sheetWmm, result.sheetHmm)} {unit === 'cm' ? 'سم' : 'مم'}
                             {' • '}فاقد القطع: {kerf || 0} مم
                             {allowRotation ? ' • التدوير مسموح' : ' • بدون تدوير'}
-                            {result.cuttingMode === 'free' ? ' • تقطيع حر (خشب)' : ' • قطع مستقيم (زجاج)'}
+                            {result.cuttingMode === 'free' ? ' • تقطيع حر' : ' • قطع مستقيم'}
                             {jobSource ? ` • فاتورة ${jobSource.serial} - ${jobSource.customer}${jobSource.type ? ' - ' + jobSource.type : ' - كل الأصناف'}` : ''}
                         </p>
                     </div>
@@ -587,7 +594,7 @@ export function CuttingOptimizer() {
                     <div className="cutting-totals">
                         <div className="cutting-total-item">
                             <span className="cutting-total-val">{stats.sheetCount}</span>
-                            <span className="cutting-total-label">لوح مستخدم</span>
+                            <span className="cutting-total-label">خامة مستخدمة</span>
                         </div>
                         <div className="cutting-total-item">
                             <span className="cutting-total-val">{stats.pieceCount}</span>
@@ -601,7 +608,7 @@ export function CuttingOptimizer() {
 
                     {result.pack.unplaced.length > 0 && (
                         <p className="cutting-error">
-                            ⚠️ {result.pack.unplaced.length} قطعة أكبر من اللوح ولم يتم وضعها - راجع مقاساتها.
+                            ⚠️ {result.pack.unplaced.length} قطعة أكبر من الخامة ولم يتم وضعها - راجع مقاساتها.
                         </p>
                     )}
 
@@ -618,11 +625,11 @@ export function CuttingOptimizer() {
                     </div>
                     {error && <p className="cutting-error no-print">⚠️ {error}</p>}
 
-                    {/* رسم كل لوح */}
+                    {/* رسم كل خامة */}
                     {result.pack.sheets.map((sheet, si) => (
                         <div key={si} className="cutting-sheet-card">
                             <div className="cutting-sheet-head">
-                                <strong>اللوح رقم {si + 1}</strong>
+                                <strong>الخامة رقم {si + 1}</strong>
                                 <span>
                                     {sheet.placed.length} قطعة
                                     {' • '}مستغل: {areaDisplay(stats.perSheet[si].used, unit)}
@@ -637,7 +644,7 @@ export function CuttingOptimizer() {
                                 viewBox={`0 0 ${result.sheetWmm} ${result.sheetHmm}`}
                                 preserveAspectRatio="xMidYMid meet"
                                 role="img"
-                                aria-label={`مخطط اللوح رقم ${si + 1}`}
+                                aria-label={`مخطط الخامة رقم ${si + 1}`}
                                 style={editMode ? { touchAction: 'none' } : undefined}
                             >
                                 <rect x="0" y="0" width={result.sheetWmm} height={result.sheetHmm} className="cutting-svg-bg" />
@@ -726,10 +733,10 @@ export function CuttingOptimizer() {
                                 <svg xmlns="http://www.w3.org/2000/svg" width={svgW} height={hH} viewBox={`0 0 ${svgW} ${hH}`}
                                     style={{ display: 'block', maxWidth: '100%', height: 'auto', marginBottom: 14, direction: 'rtl' }}>
                                     <text x={svgW / 2} y="22" textAnchor="middle" fontSize="20" fontWeight="700" fill="#111" fontFamily={FONT} direction="rtl">
-                                        {printSettings?.workshop_name || 'الورشة'}
+                                        {printSettings?.workshop_name || 'النشاط'}
                                     </text>
                                     <text x={svgW / 2} y="46" textAnchor="middle" fontSize="14" fill="#111" fontFamily={FONT} direction="rtl">
-                                        {`مقاس اللوح: ${fmtDims(result.sheetWmm, result.sheetHmm)} ${unitAr}`}
+                                        {`مقاس الخامة: ${fmtDims(result.sheetWmm, result.sheetHmm)} ${unitAr}`}
                                         {result.cuttingMode === 'free' ? ' - تقطيع حر' : ' - قطع مستقيم'}
                                         {jobSource ? ` - فاتورة ${jobSource.serial} (${jobSource.customer})${jobSource.type ? ' - ' + jobSource.type : ''}` : ''}
                                     </text>
@@ -754,11 +761,11 @@ export function CuttingOptimizer() {
                                         );
                                     })}
                                     <text x={svgW} y={sumTop} textAnchor="start" fontSize="15" fontWeight="700" fill="#111" fontFamily={FONT} direction="rtl">
-                                        {'الفاضلة (أكبر مستطيل فاضي) في كل لوح:'}
+                                        {'الفاضلة (أكبر مستطيل فاضي) في كل خامة:'}
                                     </text>
                                     {result.pack.sheets.map((sh, si) => (
                                         <text key={si} x={svgW} y={sumTop + (si + 1) * 22} textAnchor="start" fontSize="14" fill="#15803d" fontWeight="700" fontFamily={FONT} direction="rtl">
-                                            {`اللوح ${si + 1}: فاضلة ${fmtDims(stats.perSheet[si].offcut.w, stats.perSheet[si].offcut.h)} ${unitAr}${stats.perSheet[si].offcuts.length > 1 ? ` (+${stats.perSheet[si].offcuts.length - 1} فواضل أصغر)` : ''}`}
+                                            {`الخامة ${si + 1}: فاضلة ${fmtDims(stats.perSheet[si].offcut.w, stats.perSheet[si].offcut.h)} ${unitAr}${stats.perSheet[si].offcuts.length > 1 ? ` (+${stats.perSheet[si].offcuts.length - 1} فواضل أصغر)` : ''}`}
                                         </text>
                                     ))}
                                 </svg>
@@ -771,7 +778,7 @@ export function CuttingOptimizer() {
                                     <svg xmlns="http://www.w3.org/2000/svg" width={svgW} height="26" viewBox={`0 0 ${svgW} 26`}
                                         style={{ display: 'block', maxWidth: '100%', height: 'auto', direction: 'rtl' }}>
                                         <text x={svgW} y="18" textAnchor="start" fontSize="16" fontWeight="700" fill="#111" fontFamily={FONT} direction="rtl">
-                                            {`اللوح رقم ${si + 1} - ${sheet.placed.length} قطعة - أكبر فاضلة ${fmtDims(stats.perSheet[si].offcut.w, stats.perSheet[si].offcut.h)} ${unitAr}`}
+                                            {`الخامة رقم ${si + 1} - ${sheet.placed.length} قطعة - أكبر فاضلة ${fmtDims(stats.perSheet[si].offcut.w, stats.perSheet[si].offcut.h)} ${unitAr}`}
                                         </text>
                                     </svg>
                                     <svg
@@ -787,7 +794,7 @@ export function CuttingOptimizer() {
                                             const dims = fmtDims(p.w, p.h);
                                             const name = (p.label || '').trim();
                                             // حجم الخط يتظبط على حسب القطعة عشان النص يتحط جواها
-                                            const fs = Math.max(14, Math.min(p.h / 3, (p.w / (dims.length * 0.62)), result.sheetWmm / 22));
+                                            const fs = Math.max(14, Math.min(p.h / 3, (p.w / (dims.length * 0.62)) , result.sheetWmm / 22));
                                             const cx = p.x + p.w / 2;
                                             const cy = p.y + p.h / 2;
                                             return (

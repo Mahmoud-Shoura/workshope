@@ -8,7 +8,7 @@ export function LandingPage({ onGetStarted }) {
             <nav className="landing-nav">
                 <div className="landing-logo-container">
                     <div className="landing-logo">💎</div>
-                    <span className="landing-brand">إدارة الورش</span>
+                    <span className="landing-brand">إدارة الأعمال</span>
                 </div>
                 <button className="landing-nav-btn" onClick={onGetStarted}>دخول / تسجيل</button>
             </nav>
@@ -17,9 +17,9 @@ export function LandingPage({ onGetStarted }) {
             <section className="landing-hero">
                 <div className="landing-hero-content">
                     <span className="landing-badge">🔥 ابدأ مجاناً لمدة 7 أيام بدون كارت ائتمان</span>
-                    <h1 className="landing-title">إدارة حسابات وطلبات <br /><span className="text-gradient">ورش التصنيع بسهولة</span></h1>
+                    <h1 className="landing-title">إدارة حسابات وطلبات <br /><span className="text-gradient">الأنشطة والمصانع بسهولة</span></h1>
                     <p className="landing-subtitle">
-                        نظام متكامل صمم خصيصاً لأصحاب الورش والمصانع لإدارة عمليات التصنيع والتقطيع، حساب المساحات، متابعة فواتير العملاء، وإدارة المقبوضات والمدفوعات اليومية بدقة فائقة.
+                        نظام متكامل صمم خصيصاً لأصحاب الأعمال والمصانع لإدارة عمليات التصنيع والتقطيع، حساب المساحات، متابعة فواتير العملاء، وإدارة المقبوضات والمدفوعات اليومية بدقة فائقة.
                     </p>
                     <div className="landing-cta-group">
                         <button className="landing-cta-primary" onClick={onGetStarted}>ابدأ التجربة المجانية الآن ←</button>
@@ -40,7 +40,7 @@ export function LandingPage({ onGetStarted }) {
 
             {/* Features */}
             <section className="landing-features">
-                <h2 className="section-title">لماذا تختار تطبيق إدارة الورش؟</h2>
+                <h2 className="section-title">لماذا تختار تطبيق إدارة الأعمال؟</h2>
                 <div className="features-grid">
                     <div className="feature-card">
                         <div className="feature-icon">📏</div>
@@ -55,7 +55,7 @@ export function LandingPage({ onGetStarted }) {
                     <div className="feature-card">
                         <div className="feature-icon">👥</div>
                         <h3>تعدد المستخدمين والصلاحيات</h3>
-                        <p>أضف محاسبين أو عمال لورشتك بصلاحيات محددة. العمال يضيفون القياسات والمالك يرى التقارير المالية والفوترة.</p>
+                        <p>أضف محاسبين أو عمال لنشاطك بصلاحيات محددة. العمال يضيفون القياسات والمالك يرى التقارير المالية والفوترة.</p>
                     </div>
                     <div className="feature-card">
                         <div className="feature-icon">🔄</div>
@@ -114,7 +114,7 @@ export function LandingPage({ onGetStarted }) {
 
             {/* Footer */}
             <footer className="landing-footer">
-                <p>© {new Date().getFullYear()} نظام إدارة الورش. جميع الحقوق محفوظة.</p>
+                <p>© {new Date().getFullYear()} نظام إدارة الأعمال. جميع الحقوق محفوظة.</p>
             </footer>
         </div>
     );

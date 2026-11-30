@@ -59,7 +59,7 @@ function splitFreeRects(freeRects, p) {
  */
 function packFreeOne({ sheetW, sheetH, kerf = 3, pieces, allowRotation = true }, opt = {}) {
     if (!(sheetW > 0) || !(sheetH > 0)) {
-        return { sheets: [], unplaced: [], error: 'أبعاد اللوح غير صحيحة' };
+        return { sheets: [], unplaced: [], error: 'أبعاد الخامة غير صحيحة' };
     }
     const k = Math.max(0, Number(kerf) || 0);
 

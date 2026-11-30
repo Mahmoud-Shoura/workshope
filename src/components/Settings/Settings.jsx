@@ -40,7 +40,7 @@ export function Settings() {
         currentUser
     } = useGlassStore();
 
-    // بيانات اشتراكات الورش (الاشتراك على مستوى الورشة)
+    // بيانات اشتراكات الأنشطة (الاشتراك على مستوى النشاط)
     const PLAN_AR = { weekly: 'أسبوعية', monthly: 'شهرية', yearly: 'سنوية', lifetime: 'مدى الحياة' };
     const fmtDateAr = (d) => new Intl.DateTimeFormat('ar-EG-u-ca-gregory', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(d));
     const daysLeft = (end) => Math.ceil((new Date(end).getTime() - Date.now()) / 86400000);
@@ -58,21 +58,21 @@ export function Settings() {
         );
     };
 
-    const [workshopName, setWorkshopName] = useState(printSettings?.workshop_name || 'ورشة العمل الحديثة');
+    const [workshopName, setWorkshopName] = useState(printSettings?.workshop_name || 'شركة العمل الحديثة');
     const [ownerName, setOwnerName] = useState(printSettings?.owner_name || '');
     const [taxNumber, setTaxNumber] = useState(printSettings?.tax_number || '');
     const [address, setAddress] = useState(printSettings?.address || '');
     const [phone, setPhone] = useState(printSettings?.phone || '');
-    const [footerNote, setFooterNote] = useState(printSettings?.footer_note || 'نشكركم لتعاملكم معنا - ورشة العمل الحديثة للخدمات الفنية');
+    const [footerNote, setFooterNote] = useState(printSettings?.footer_note || 'نشكركم لتعاملكم معنا - شركة العمل الحديثة للخدمات');
     
     useEffect(() => {
         if (printSettings) {
-            setWorkshopName(printSettings.workshop_name || 'ورشة العمل الحديثة');
+            setWorkshopName(printSettings.workshop_name || 'شركة العمل الحديثة');
             setOwnerName(printSettings.owner_name || '');
             setTaxNumber(printSettings.tax_number || '');
             setAddress(printSettings.address || '');
             setPhone(printSettings.phone || '');
-            setFooterNote(printSettings.footer_note || 'نشكركم لتعاملكم معنا - ورشة العمل الحديثة للخدمات الفنية');
+            setFooterNote(printSettings.footer_note || 'نشكركم لتعاملكم معنا - شركة العمل الحديثة للخدمات');
         }
     }, [printSettings]);
     
@@ -95,7 +95,7 @@ export function Settings() {
     const [workshopSubs, setWorkshopSubs] = useState([]);
 
     useEffect(() => {
-        // تحميل اشتراكات الورش لكل الأدوار (مش للمالك بس)
+        // تحميل اشتراكات الأنشطة لكل الأدوار (مش للمالك بس)
         const t = setTimeout(() => {
             getMyWorkshopsWithSubscriptions().then((res) => {
                 if (!res.error) setWorkshopSubs(res.list);
@@ -176,7 +176,7 @@ export function Settings() {
 
     const handleRemoveMember = async (member) => {
         setTeamActionError('');
-        if (!window.confirm(`متأكد إنك عايز تزيل ${member.invited_email || 'العضو ده'} من الورشة؟`)) return;
+        if (!window.confirm(`متأكد إنك عايز تزيل ${member.invited_email || 'العضو ده'} من الفريق؟`)) return;
         const res = await removeMember(member.id);
         if (res.success) {
             loadOwnerPanel();
@@ -222,7 +222,7 @@ export function Settings() {
         setWorkshopError('');
         
         if (!newWorkshopName.trim()) {
-            setWorkshopError('برجاء إدخال اسم الورشة');
+            setWorkshopError('برجاء إدخال اسم النشاط');
             return;
         }
 
@@ -235,7 +235,7 @@ export function Settings() {
             setShowCreateWorkshop(false);
             setWorkshopName(newWorkshopName.trim());
         } else {
-            setWorkshopError(result.error || 'فشل في إنشاء الورشة');
+            setWorkshopError(result.error || 'فشل في إنشاء النشاط');
         }
     };
 
@@ -260,16 +260,16 @@ export function Settings() {
                 <div className="modal-overlay" onClick={() => !workshopLoading && setShowCreateWorkshop(false)}>
                     <div className="modal-content" onClick={(e) => e.stopPropagation()}>
                         <div className="modal-header">
-                            <h2>إنشاء ورشة عمل جديدة</h2>
+                            <h2>إنشاء نشاط جديد</h2>
                         </div>
                         <form onSubmit={handleCreateWorkshop} className="modal-form">
                             <div className="form-field">
-                                <label>اسم الورشة</label>
+                                <label>اسم النشاط</label>
                                 <input
                                     type="text"
                                     value={newWorkshopName}
                                     onChange={(e) => setNewWorkshopName(e.target.value)}
-                                    placeholder="مثال: ورشة الأمل الحديثة"
+                                    placeholder="مثال: شركة الأمل الحديثة"
                                     autoFocus
                                     disabled={workshopLoading}
                                     required
@@ -294,7 +294,7 @@ export function Settings() {
                                     className="btn-save-settings"
                                     disabled={workshopLoading}
                                 >
-                                    {workshopLoading ? 'جاري الإنشاء...' : 'إنشاء الورشة'}
+                                    {workshopLoading ? 'جاري الإنشاء...' : 'إنشاء النشاط'}
                                 </button>
                             </div>
                         </form>
@@ -323,7 +323,7 @@ export function Settings() {
                         }}
                     >
                         <Plus size={18} />
-                        إنشاء ورشة جديدة
+                        إنشاء نشاط جديد
                     </button>
                 )}
             </div>
@@ -339,7 +339,7 @@ export function Settings() {
                         
                         <div className="form-grid">
                             <div className="form-field full-width">
-                                <label>اسم الورشة / المصنع (يظهر في ترويسة الفاتورة)</label>
+                                <label>اسم النشاط / المكان (يظهر في ترويسة الفاتورة)</label>
                                 <input
                                     type="text"
                                     value={workshopName}
@@ -362,7 +362,7 @@ export function Settings() {
                             </div>
 
                             <div className="form-field">
-                                <label>رقم الهاتف للورشة / المصنع</label>
+                                <label>رقم الهاتف للنشاط / المكان</label>
                                 <input
                                     type="text"
                                     value={phone}
@@ -428,7 +428,7 @@ export function Settings() {
                     <div className="live-preview-box">
                         <div className="preview-receipt">
                             <div className="preview-receipt-header">
-                                <h4>{workshopName || 'اسم الورشة'}</h4>
+                                <h4>{workshopName || 'اسم النشاط'}</h4>
                                 {taxNumber && <p className="tax-badge">الرقم الضريبي: {taxNumber}</p>}
                                 <p className="sub-detail">كشف تفصيلي بالقياسات وحسابات العميل</p>
                                 <div className="header-divider"></div>
@@ -468,7 +468,7 @@ export function Settings() {
                 </div>
             </div>
 
-            {/* بيانات اشتراكات الورش - لكل الأدوار */}
+            {/* بيانات اشتراكات الأنشطة - لكل الأدوار */}
             <div className="settings-card subs-card">
                 <div className="card-header">
                     <CreditCard className="card-icon" size={20} />
@@ -527,7 +527,7 @@ export function Settings() {
                     <div className="owner-card">
                         <div className="card-header">
                             <Users className="card-icon" size={20} />
-                            <h3>إدارة أعضاء الورشة</h3>
+                            <h3>إدارة أعضاء الفريق</h3>
                         </div>
 
                         <form onSubmit={handleInvite} className="invite-form">
@@ -653,7 +653,7 @@ export function Settings() {
                                 <table>
                                     <thead>
                                         <tr>
-                                            <th>الورشة</th>
+                                            <th>النشاط</th>
                                             <th>المبلغ</th>
                                             <th>الطريقة</th>
                                             <th>المرجع</th>
@@ -691,7 +691,7 @@ export function Settings() {
                     <div className="confirm-pay-dialog" onClick={(e) => e.stopPropagation()}>
                         <h3>تأكيد استلام التحويل</h3>
                         <div className="confirm-pay-details">
-                            <p>الورشة: <strong>{confirmDialogPayment.subscriptions?.workshops?.name || '-'}</strong></p>
+                            <p>النشاط: <strong>{confirmDialogPayment.subscriptions?.workshops?.name || '-'}</strong></p>
                             <p>المبلغ المدفوع: <strong>{confirmDialogPayment.amount} ج.م</strong></p>
                             <p>الطريقة: <strong>{confirmDialogPayment.method === 'instapay' ? 'InstaPay' : confirmDialogPayment.method === 'vodafone_cash' ? 'Vodafone Cash' : confirmDialogPayment.method}</strong></p>
                             <p>المرجع: <strong dir="ltr">{confirmDialogPayment.transaction_ref}</strong></p>

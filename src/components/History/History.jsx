@@ -86,7 +86,7 @@ function MultiPrintModal({ orders, onClose, printSettings }) {
                 customerName,
                 phoneNumber,
                 serialNumber: serials || `${orders.length}_فواتير`,
-                workshopName: printSettings?.workshop_name || 'الورشة',
+                workshopName: printSettings?.workshop_name || 'النشاط',
                 shareText: `مرفق كشف حساب الفواتير ${serials} (${customerName})\nالإجمالي الكلي: ${sumTotal.toFixed(2)} ج.م | المدفوع: ${sumPaid.toFixed(2)} ج.م | المتبقي: ${sumRem.toFixed(2)} ج.م`
             });
         } catch (err) {
@@ -129,7 +129,7 @@ function MultiPrintModal({ orders, onClose, printSettings }) {
                 {/* Pages */}
                 <div className="multi-print-body" ref={bodyRef}>
                     {orders.map((order, pageIdx) => {
-                        const workshopName = printSettings?.workshop_name || 'ورشة العمل الحديثة';
+                        const workshopName = printSettings?.workshop_name || 'شركة العمل الحديثة';
                         const customerName = order.customer_name || order.customerName || 'عميل نقدي';
                         const phone = order.customer_phone || order.phoneNumber || '';
                         const serial = order.serialNumber || order.serial_number || '';
@@ -167,10 +167,10 @@ function MultiPrintModal({ orders, onClose, printSettings }) {
                                         </table>
                                     </div>
                                     <div className="mp-info-box mp-box-workshop">
-                                        <div className="mp-box-head"><span>بيانات الورشة</span></div>
+                                        <div className="mp-box-head"><span>بيانات النشاط</span></div>
                                         <table className="mp-info-table">
                                             <tbody>
-                                                <tr><td>اسم الورشة</td><td><strong>{workshopName}</strong></td></tr>
+                                                <tr><td>اسم النشاط</td><td><strong>{workshopName}</strong></td></tr>
                                                 {printSettings?.owner_name && <tr><td>صاحب العمل</td><td>{printSettings.owner_name}</td></tr>}
                                                 {printSettings?.phone && <tr><td>الهاتف</td><td dir="ltr">{printSettings.phone}</td></tr>}
                                                 {printSettings?.address && <tr><td>العنوان</td><td>{printSettings.address}</td></tr>}
@@ -244,7 +244,7 @@ function MultiPrintModal({ orders, onClose, printSettings }) {
                     {orders.length > 1 && (
                         <div className="multi-print-page pdf-sheet mp-final-page">
                             <div className="mp-title">
-                                <h2>{printSettings?.workshop_name || 'ورشة العمل الحديثة'}</h2>
+                                <h2>{printSettings?.workshop_name || 'شركة العمل الحديثة'}</h2>
                                 <p>المجموع الكلي لكل الفواتير - {orders[0]?.customer_name || orders[0]?.customerName || 'عميل'}</p>
                             </div>
                             <table className="mp-items-table">
@@ -335,7 +335,7 @@ export function History({ onViewChange }) {
     };
 
     const buildWhatsAppMessage = (order) => {
-        const workshopName = printSettings?.workshop_name || 'الورشة الحديثة';
+        const workshopName = printSettings?.workshop_name || 'شركة العمل الحديثة';
         const customerName = order.customer_name || order.customerName || 'عميل';
         const totalCost = Number(order.total_cost || order.totalCost || 0);
         const dep = Number(order.deposit || 0);
@@ -435,7 +435,7 @@ export function History({ onViewChange }) {
             return;
         }
 
-        const workshopName = printSettings?.workshop_name || 'الورشة الحديثة';
+        const workshopName = printSettings?.workshop_name || 'شركة العمل الحديثة';
         const customerName = selected[0]?.customer_name || selected[0]?.customerName || 'عميل';
         const rawPhone = selected.map(o => o.customer_phone || o.phoneNumber).find(Boolean) || fallbackPhone;
         const phone = formatPhone(rawPhone);

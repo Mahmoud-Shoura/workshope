@@ -130,7 +130,7 @@ export function GlassTypeManager() {
                     marginBottom: '16px',
                     textAlign: 'center'
                 }}>
-                    <p>لم يتم تحديد ورشة عمل. يرجى إنشاء ورشة أولاً من خلال صفحة التسجيل.</p>
+                    <p>لم يتم تحديد النشاط. يرجى إنشاء نشاط أولاً من خلال صفحة التسجيل.</p>
                 </div>
             )}
             <div className="inventory-header">

@@ -76,7 +76,7 @@ export function LoginPage() {
                 }
             } else if (mode === 'create_workshop') {
                 if (!workshopName.trim()) {
-                    setError('برجاء إدخال اسم الورشة');
+                    setError('برجاء إدخال اسم النشاط');
                     setLoading(false);
                     return;
                 }
@@ -120,7 +120,7 @@ export function LoginPage() {
                             </defs>
                         </svg>
                     </div>
-                    <h1 className="login-brand-name">إدارة الورش</h1>
+                    <h1 className="login-brand-name">إدارة الأعمال</h1>
                     <p className="login-brand-sub">نظام إدارة الطلبات والحسابات</p>
                 </div>
 
@@ -161,14 +161,14 @@ export function LoginPage() {
                         </div>
                     ) : mode === 'create_workshop' ? (
                         <div className="login-field">
-                            <label>اسم ورشتك الجديدة</label>
+                            <label>اسم نشاطك الجديد</label>
                             <div className="login-input-wrapper">
                                 <span className="login-input-icon">🏭</span>
                                 <input
                                     type="text"
                                     value={workshopName}
                                     onChange={e => setWorkshopName(e.target.value)}
-                                    placeholder="مثال: ورشة الأمل الحديثة"
+                                    placeholder="مثال: شركة الأمل الحديثة"
                                     autoFocus
                                 />
                             </div>
@@ -256,7 +256,7 @@ export function LoginPage() {
                         ) : mode === 'register' ? (
                             'إنشاء الحساب →'
                         ) : (
-                            'تأكيد وإنشاء الورشة →'
+                            'تأكيد وإنشاء النشاط →'
                         )}
                     </button>
                 </form>

@@ -375,21 +375,13 @@
     }
 
     .cutting-piece-row input {
-        font-size: 16px;
-        /* يمنع تكبير الشاشة في الموبايل */
+        font-size: 16px; /* يمنع تكبير الشاشة في الموبايل */
         padding: 11px 8px;
         text-align: center;
     }
 
-    .cutting-piece-row .cp-name input {
-        text-align: right;
-    }
-
-    .cutting-remove-piece {
-        height: 44px;
-        width: 44px;
-        border: 1px solid rgba(220, 38, 38, .35);
-    }
+    .cutting-piece-row .cp-name input { text-align: right; }
+    .cutting-remove-piece { height: 44px; width: 44px; border: 1px solid rgba(220,38,38,.35); }
 
     .cutting-totals {
         flex-wrap: wrap;
@@ -420,155 +412,66 @@
 }
 
 /* ورقة الطباعة: مخفية على الشاشة، بتظهر في الطباعة بس */
-.cutting-print-sheet {
-    display: none;
-}
-
+.cutting-print-sheet { display: none; }
 @media print {
-    .cutting-results {
-        display: none !important;
-    }
-
-    .cutting-print-sheet {
-        display: block !important;
-        padding: 0;
-        position: static !important;
-        width: 100% !important;
-        left: auto !important;
-    }
-
-    .cutting-print-sheet svg {
-        max-width: 100%;
-        height: auto;
-    }
+    .cutting-results { display: none !important; }
+    .cutting-print-sheet { display: block !important; padding: 0; position: static !important; width: 100% !important; left: auto !important; }
+    .cutting-print-sheet svg { max-width: 100%; height: auto; }
 }
 
 /* ربط الفواتير بالتقطيع */
 .cutting-invoice-box {
-    margin-bottom: 14px;
-    padding: 12px;
-    border: 1px dashed var(--border-color, #ddd);
-    border-radius: 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 1px dashed var(--border-color, #ddd);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
-
-.cutting-invoice-box label {
-    font-weight: 700;
-    font-size: 14px;
-}
-
+.cutting-invoice-box label { font-weight: 700; font-size: 14px; }
 .cutting-invoice-box select {
-    width: 100%;
-    padding: 10px;
-    font-size: 15px;
-    border-radius: 8px;
-    border: 1px solid var(--border-color, #ddd);
-    background: var(--input-bg, #fff);
-    color: var(--text-color, #333);
+  width: 100%;
+  padding: 10px;
+  font-size: 15px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color, #ddd);
+  background: var(--input-bg, #fff);
+  color: var(--text-color, #333);
 }
-
-.cutting-type-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-
+.cutting-type-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .cutting-type-chips button {
-    padding: 8px 14px;
-    border-radius: 999px;
-    border: 1px solid var(--border-color, #ddd);
-    background: var(--input-bg, #fff);
-    color: var(--text-color, #333);
-    font-family: inherit;
-    font-size: 14px;
-    cursor: pointer;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color, #ddd);
+  background: var(--input-bg, #fff);
+  color: var(--text-color, #333);
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
 }
-
 .cutting-type-chips button.active {
-    background: var(--button-bg, #4CAF50);
-    border-color: var(--button-bg, #4CAF50);
-    color: #fff;
-    font-weight: 700;
+  background: var(--button-bg, #4CAF50);
+  border-color: var(--button-bg, #4CAF50);
+  color: #fff;
+  font-weight: 700;
 }
-
-.cutting-invoice-note {
-    font-size: 12px;
-    color: var(--muted-text, #666);
-    margin: 0;
-}
+.cutting-invoice-note { font-size: 12px; color: var(--muted-text, #666); margin: 0; }
 
 /* حقول القطع: عنوان صغير فوق كل حقل */
-.cp-field {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    min-width: 0;
-}
-
-.cp-field>span {
-    font-size: 11px;
-    color: var(--muted-text, #6b7280);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.cutting-piece-row .cutting-piece-num {
-    align-self: center;
-}
-
-@media (min-width: 641px) {
-    .cutting-piece-row .cp-field>span {
-        font-size: 10px;
-    }
-}
+.cp-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.cp-field > span { font-size: 11px; color: var(--muted-text, #6b7280); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cutting-piece-row .cutting-piece-num { align-self: center; }
+@media (min-width: 641px) { .cutting-piece-row .cp-field > span { font-size: 10px; } }
 
 /* تحريك القطع والفاضلة */
-.cutting-edit-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    margin: 10px 0;
-}
-
-.cutting-edit-bar p {
-    flex-basis: 100%;
-    margin: 0;
-    font-size: 12px;
-    color: var(--muted-text, #6b7280);
-}
-
+.cutting-edit-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+.cutting-edit-bar p { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--muted-text, #6b7280); }
 .cutting-edit-toggle {
-    padding: 10px 14px;
-    border-radius: 10px;
-    border: 1px solid var(--border-color, #ddd);
-    background: var(--input-bg, #fff);
-    color: var(--text-color, #333);
-    font-family: inherit;
-    font-size: 14px;
-    cursor: pointer;
+  padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border-color, #ddd);
+  background: var(--input-bg, #fff); color: var(--text-color, #333); font-family: inherit; font-size: 14px; cursor: pointer;
 }
+.cutting-edit-toggle.on { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 700; }
+.cutting-offcut-line { display: block; color: #16a34a; font-weight: 700; font-size: 13px; }
 
-.cutting-edit-toggle.on {
-    background: #2563eb;
-    border-color: #2563eb;
-    color: #fff;
-    font-weight: 700;
-}
-
-.cutting-offcut-line {
-    display: block;
-    color: #16a34a;
-    font-weight: 700;
-    font-size: 13px;
-}
-
-.cutting-offcut-legend {
-    margin: 6px 0 0;
-    font-size: 12px;
-    color: #16a34a;
-    font-weight: 700;
-}
+.cutting-offcut-legend { margin: 6px 0 0; font-size: 12px; color: #16a34a; font-weight: 700; }

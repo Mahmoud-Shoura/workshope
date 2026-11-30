@@ -114,7 +114,7 @@ function AppContent() {
           fontSize: '14px',
           fontWeight: 600,
         }}>
-          <span>تم قبول دعوتك وانضممت للورشة بنجاح.</span>
+          <span>تم قبول دعوتك وانضممت للفريق بنجاح.</span>
           <button
             onClick={clearInvitesAccepted}
             style={{

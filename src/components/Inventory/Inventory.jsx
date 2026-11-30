@@ -5,7 +5,7 @@ import { useGlassStore } from '../../hooks/useGlassStore';
 import './Inventory.css';
 
 const UNIT_LABELS = {
-    sheet: 'لوح',
+    sheet: 'خامة',
     metre: 'متر',
     m2: 'م²',
     piece: 'قطعة',
@@ -425,7 +425,7 @@ export function Inventory() {
                         <div className="inv-form">
                             <label className="inv-field">
                                 <span>اسم الصنف</span>
-                                <input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="مثال: زجاج 6مم / لوح خشب / قماش" />
+                                <input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="مثال: خامة أساسية / قماش / منتج" />
                             </label>
                             <label className="inv-field">
                                 <span>وحدة القياس</span>

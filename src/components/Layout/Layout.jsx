@@ -85,12 +85,12 @@ export function Layout({ children, currentView, onViewChange }) {
                             disabled={switching}
                         >
                             <span className="ws-switcher-name">
-                                {activeWorkshop?.name || printSettings?.workshop_name || 'نظام إدارة الورش'}
+                                {activeWorkshop?.name || printSettings?.workshop_name || 'نظام إدارة الأعمال'}
                             </span>
                             <ChevronDown size={16} className={`ws-switcher-chevron ${switcherOpen ? 'open' : ''}`} />
                         </button>
                     ) : (
-                        printSettings?.workshop_name || 'نظام إدارة الورش'
+                        printSettings?.workshop_name || 'نظام إدارة الأعمال'
                     )}
                 </div>
                 {hasMultipleWorkshops && switcherOpen && (
@@ -102,7 +102,7 @@ export function Layout({ children, currentView, onViewChange }) {
                                 onClick={() => handleSwitchWorkshop(w.workshop_id)}
                                 disabled={switching}
                             >
-                                <span className="ws-switcher-item-name">{w.name || 'ورشة'}</span>
+                                <span className="ws-switcher-item-name">{w.name || 'نشاط'}</span>
                                 <span className="ws-switcher-item-role">{ROLE_AR[w.role] || w.role}</span>
                                 {w.workshop_id === activeWorkshop?.id && <Check size={16} className="ws-switcher-check" />}
                             </button>
@@ -129,7 +129,7 @@ export function Layout({ children, currentView, onViewChange }) {
                     <NavItem
                         view="cutting"
                         icon={Scissors}
-                        label="تقطيع الألواح"
+                        label="تقطيع الخامات"
                         currentView={currentView}
                         onViewChange={onViewChange}
                         setSidebarOpen={setSidebarOpen}
@@ -226,7 +226,7 @@ export function Layout({ children, currentView, onViewChange }) {
                         {currentView === 'stock' && 'المخزون'}
                         {currentView === 'history' && 'السجل'}
                         {currentView === 'debts' && 'دفتر الديون'}
-                        {currentView === 'cutting' && 'تقطيع الألواح'}
+                        {currentView === 'cutting' && 'تقطيع الخامات'}
                         {currentView === 'todos' && 'سجل المهام'}
                         {currentView === 'settings' && 'الإعدادات'}
                     </span>

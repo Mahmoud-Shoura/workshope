@@ -749,7 +749,7 @@ export function Calculator() {
     ];
 
     const formatWhatsAppMessage = () => {
-        const workshopName = printSettings?.workshop_name || 'الورشة الحديثة';
+        const workshopName = printSettings?.workshop_name || 'شركة العمل الحديثة';
         let message = `*فاتورة حساب - ${customerName || 'عميل'}* (${workshopName})\n\n`;
 
         activeItems.forEach((item, index) => {

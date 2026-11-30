@@ -58,7 +58,7 @@ export function DebtBook() {
     );
 
     const buildReminderMessage = (debtor) => {
-        const workshopName = printSettings?.workshop_name || 'الورشة';
+        const workshopName = printSettings?.workshop_name || 'النشاط';
         const amount = debtor.remaining.toFixed(2);
         return (
             `أستاذ ${debtor.name}، تحية طيبة من ${workshopName}.\n` +
@@ -72,7 +72,7 @@ export function DebtBook() {
             <div className="debtbook-container">
                 <div className="debtbook-empty">
                     <AlertCircle size={40} />
-                    <p>دفتر الديون متاح لصاحب الورشة والمحاسب فقط.</p>
+                    <p>دفتر الديون متاح لصاحب النشاط والمحاسب فقط.</p>
                 </div>
             </div>
         );

@@ -65,12 +65,12 @@ const DEFAULT_CUSTOM_BUTTONS = [
 ];
 
 const DEFAULT_PRINT_SETTINGS = {
-    workshop_name: 'ورشة العمل الحديثة',
+    workshop_name: 'شركة العمل الحديثة',
     owner_name: '',
     tax_number: '',
     address: '',
     phone: '',
-    footer_note: 'نشكركم لتعاملكم معنا - ورشة العمل الحديثة للخدمات الفنية',
+    footer_note: 'نشكركم لتعاملكم معنا - شركة العمل الحديثة للخدمات',
 };
 
 function useGlassStoreInternal() {
@@ -95,10 +95,10 @@ function useGlassStoreInternal() {
     const [invitesAccepted, setInvitesAccepted] = useState(0);
     const acceptInvitesCheckedRef = useRef(false);
 
-    // مفتاح التخزين المحلي لآخر ورشة اختارها المستخدم
+    // مفتاح التخزين المحلي لآخر نشاط اختارها المستخدم
     const ACTIVE_WORKSHOP_KEY = 'active_workshop_id';
 
-    // تحميل بيانات ورشة واحدة فقط: الاشتراك + الأصناف + الأزرار + الطلبات + إعدادات الطباعة
+    // تحميل بيانات نشاط واحدة فقط: الاشتراك + الأصناف + الأزرار + الطلبات + إعدادات الطباعة
     const loadWorkshopScopedData = async (wId, user) => {
         // 2. Fetch Subscription details
         const { data: subData, error: subError } = await supabase
@@ -114,7 +114,15 @@ function useGlassStoreInternal() {
         // VIP / Admin emails list for lifetime trial access
         const VIP_EMAILS = ['mahmoudhameidshoura@gmail.com'];
         const userEmail = user?.email;
-        const isVipUser = userEmail && VIP_EMAILS.includes(userEmail.toLowerCase());
+        let isVipUser = userEmail && VIP_EMAILS.includes(userEmail.toLowerCase());
+        // العضو (محاسب/عامل) بيشتغل على اشتراك صاحب النشاط: لو صاحب النشاط VIP
+        // يتعامل العضو كأنه VIP برضه (الدالة بتتحقق في الداتا بيز، ولو لسه ما اتشغلتش بنكمّل عادي)
+        if (!isVipUser) {
+            try {
+                const { data: ownerVip, error: vipErr } = await supabase.rpc('workshop_has_vip_owner', { w_id: wId });
+                if (!vipErr && ownerVip === true) isVipUser = true;
+            } catch { /* الدالة غير موجودة بعد - تجاهل */ }
+        }
 
         if (isVipUser) {
             setSubscription({
@@ -166,7 +174,7 @@ function useGlassStoreInternal() {
         const rawOrders = dbOrders || [];
         const normalizedOrders = rawOrders.map((o, idx) => normalizeOrder(o, idx, rawOrders.length));
         setOrders(normalizedOrders);
-        // رجّع الافتراضي الأول عشان إعدادات ورشة ما تفضلش ظاهرة في ورشة تانية
+        // رجّع الافتراضي الأول عشان إعدادات نشاط ما تفضلش ظاهرة في نشاط تانية
         setPrintSettings(print || DEFAULT_PRINT_SETTINGS);
     };
 
@@ -228,7 +236,7 @@ function useGlassStoreInternal() {
                 return;
             }
 
-            // اختيار الورشة النشطة: المطلوبة صراحة، وإلا المخزنة محلياً لو لسه عضوية
+            // اختيار النشاط النشطة: المطلوبة صراحة، وإلا المخزنة محلياً لو لسه عضوية
             // صالحة، وإلا أول عضوية
             let storedId = null;
             try { storedId = localStorage.getItem(ACTIVE_WORKSHOP_KEY); } catch { /* تجاهل */ }
@@ -296,7 +304,7 @@ function useGlassStoreInternal() {
             if (rpcError) throw rpcError;
 
             if (!wId) {
-                throw new Error('فشل في إنشاء الورشة');
+                throw new Error('فشل في إنشاء النشاط');
             }
 
             // Create default print settings
@@ -333,7 +341,7 @@ function useGlassStoreInternal() {
     // Glass Type CRUD
     const addGlassType = async (type) => {
         if (!activeWorkshop) {
-            return { success: false, error: 'لم يتم تحديد الورشة بعد' };
+            return { success: false, error: 'لم يتم تحديد النشاط بعد' };
         }
         const { data, error } = await supabase
             .from('glass_types')
@@ -370,7 +378,7 @@ function useGlassStoreInternal() {
     // Custom Button CRUD
     const addCustomButton = async (button) => {
         if (!activeWorkshop) {
-            return { success: false, error: 'لم يتم تحديد الورشة بعد' };
+            return { success: false, error: 'لم يتم تحديد النشاط بعد' };
         }
         const { data, error } = await supabase
             .from('custom_buttons')
@@ -796,7 +804,7 @@ function useGlassStoreInternal() {
             return { success: true };
         } catch (err) {
             if (String(err.message || '').includes('workshop_invitations_pending') || err.code === '23505') {
-                return { success: false, error: 'فيه دعوة معلقة بالفعل لهذا البريد في ورشتك.' };
+                return { success: false, error: 'فيه دعوة معلقة بالفعل لهذا البريد في نشاطك.' };
             }
             return { success: false, error: err.message };
         }
@@ -842,7 +850,7 @@ function useGlassStoreInternal() {
         }
     };
 
-    // كل الورش اللي المستخدم عضو فيها مع اشتراك كل ورشة (الاشتراك على مستوى الورشة مش الفرد)
+    // كل الأنشطة اللي المستخدم عضو فيها مع اشتراك كل نشاط (الاشتراك على مستوى النشاط مش الفرد)
     const getMyWorkshopsWithSubscriptions = async () => {
         if (!currentUser) return { list: [], error: null };
         const { data: memberships, error: memErr } = await supabase
@@ -863,14 +871,14 @@ function useGlassStoreInternal() {
         }
         const list = (memberships || []).map((m) => ({
             workshop_id: m.workshop_id,
-            name: m.workshops?.name || 'الورشة',
+            name: m.workshops?.name || 'النشاط',
             role: m.role,
             subscription: subs.find((s) => s.workshop_id === m.workshop_id) || null,
         }));
         return { list, error: null };
     };
 
-    // إزالة عضو من الورشة
+    // إزالة عضو من النشاط
     const removeMember = async (memberId) => {
         try {
             const { error } = await supabase
@@ -884,12 +892,12 @@ function useGlassStoreInternal() {
         }
     };
 
-    // التبديل بين ورش المستخدم: بيتحقق إن الورشة من عضوياته، بيصفّي كل البيانات
-    // الحالية، وبعدين بيحمّل بيانات الورشة الجديدة فقط (مفيش تسريب بين الورش)
+    // التبديل بين ورش المستخدم: بيتحقق إن النشاط من عضوياته، بيصفّي كل البيانات
+    // الحالية، وبعدين بيحمّل بيانات النشاط الجديدة فقط (مفيش تسريب بين الأنشطة)
     const switchWorkshop = async (workshopId) => {
         const target = userWorkshops.find(w => w.workshop_id === workshopId);
         if (!target) {
-            return { success: false, error: 'لست عضواً في هذه الورشة' };
+            return { success: false, error: 'لست عضواً في هذا النشاط' };
         }
         if (activeWorkshop?.id === workshopId) {
             return { success: true };
@@ -897,7 +905,7 @@ function useGlassStoreInternal() {
 
         try { localStorage.setItem(ACTIVE_WORKSHOP_KEY, workshopId); } catch { /* تجاهل */ }
 
-        // صفّي كل بيانات الورشة الحالية قبل التحميل عشان ما يظهرش ولا صف قديم
+        // صفّي كل بيانات النشاط الحالية قبل التحميل عشان ما يظهرش ولا صف قديم
         setLoading(true);
         setError(null);
         setActiveWorkshop({ id: target.workshop_id, name: target.name });

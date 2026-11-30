@@ -258,7 +258,7 @@ export async function shareInvoicePdf({
     cleanPhone = cleanPhone.replace(/^\+/, '');
 
     const shareTitle = shareTitleOverride || `فاتورة ${serialNumber || ''} - ${customerName || 'عميل'}`;
-    const shareText = shareTextOverride || `مرفق كشف حساب فاتورة ${serialNumber || ''} (${workshopName || 'الورشة'})`;
+    const shareText = shareTextOverride || `مرفق كشف حساب فاتورة ${serialNumber || ''} (${workshopName || 'النشاط'})`;
 
     // 1. Try Native Web Share API with files (Android Chrome, iOS Safari)
     if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {

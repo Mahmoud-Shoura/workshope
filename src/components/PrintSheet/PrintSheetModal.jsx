@@ -95,7 +95,7 @@ export function PrintSheetModal({
     }, {}));
 
     const WEEKDAYS_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
-    const workshopName = printSettings?.workshop_name || 'ورشة العمل الحديثة';
+    const workshopName = printSettings?.workshop_name || 'شركة العمل الحديثة';
     const targetDate = orderDate ? new Date(orderDate) : new Date();
     const dayName = WEEKDAYS_AR[targetDate.getDay()];
     const formattedDate = targetDate.toLocaleDateString('ar-EG');
@@ -193,7 +193,7 @@ export function PrintSheetModal({
                 {view === 'invoice' ? (
                     <div className="ps-doc" ref={printContentRef}>
 
-                        {/* اسم الورشة + التاريخ + تليفون الورشة */}
+                        {/* اسم النشاط + التاريخ + تليفون النشاط */}
                         <div className="ps-doc-title">
                             <h2>{workshopName}</h2>
                             <div className="ps-meta-line">
