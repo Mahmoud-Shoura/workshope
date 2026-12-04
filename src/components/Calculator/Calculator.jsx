@@ -1185,84 +1185,62 @@ export function Calculator() {
                                             </table>
                                         </div>
 
-                                        {/* Mobile Cards View */}
+                                        {/* Mobile Rows View - compact list */}
                                         <div className="pieces-mobile-cards">
                                             {parsedRows.map((row, idx) => {
                                                 const itemPrice = type?.price || 0;
                                                 const totalItemCost = (Number(row.qty) || 0) * itemPrice;
                                                 return (
-                                                    <div key={row.id} className="piece-card-item">
-                                                        <div className="piece-card-header">
-                                                            <div className="piece-card-title">
-                                                                <span className="piece-card-index">#{idx + 1}</span>
-                                                                <span className="piece-card-type">{type?.name || 'قطعة'}</span>
-                                                            </div>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleRemovePieceRow(group.id, idx)}
-                                                                className="piece-card-btn-delete"
-                                                                title="حذف البند"
-                                                            >
-                                                                <Trash size={14} />
-                                                                <span>حذف</span>
-                                                            </button>
-                                                        </div>
-
-                                                        <div className="piece-card-body">
-                                                            <div className="piece-card-field">
-                                                                <label className="piece-card-label">البيان / الوصف (اختياري)</label>
-                                                                <input
-                                                                    type="text"
-                                                                    value={row.description || ''}
-                                                                    onChange={(e) => handlePieceRowChange(group.id, idx, 'desc', e.target.value)}
-                                                                    placeholder="مثال: مقبض، رف، برواز، توصيل..."
-                                                                    className="piece-card-input"
-                                                                />
-                                                            </div>
-
-                                                            <div className="piece-card-bottom-row">
-                                                                <div className="piece-card-qty-field">
-                                                                    <label className="piece-card-label">العدد (قطع)</label>
-                                                                    <div className="piece-qty-stepper">
-                                                                        <button
-                                                                            type="button"
-                                                                            className="piece-stepper-btn"
-                                                                            onClick={() => handlePieceQtyStep(group.id, idx, -1)}
-                                                                            aria-label="إنقاص العدد"
-                                                                        >
-                                                                            -
-                                                                        </button>
-                                                                        <input
-                                                                            type="number"
-                                                                            inputMode="numeric"
-                                                                            value={row.qty}
-                                                                            onChange={(e) => handlePieceRowChange(group.id, idx, 'qty', e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10)))}
-                                                                            min="0"
-                                                                            className="piece-stepper-input"
-                                                                        />
-                                                                        <button
-                                                                            type="button"
-                                                                            className="piece-stepper-btn"
-                                                                            onClick={() => handlePieceQtyStep(group.id, idx, 1)}
-                                                                            aria-label="زيادة العدد"
-                                                                        >
-                                                                            +
-                                                                        </button>
-                                                                    </div>
+                                                    <div key={row.id} className="piece-row">
+                                                        <span className="piece-row-index">{idx + 1}</span>
+                                                        <div className="piece-row-main">
+                                                            <input
+                                                                type="text"
+                                                                value={row.description || ''}
+                                                                onChange={(e) => handlePieceRowChange(group.id, idx, 'desc', e.target.value)}
+                                                                placeholder="البيان (اختياري)"
+                                                                className="piece-row-desc"
+                                                            />
+                                                            <div className="piece-row-controls">
+                                                                <div className="piece-row-stepper">
+                                                                    <button
+                                                                        type="button"
+                                                                        className="piece-step-btn"
+                                                                        onClick={() => handlePieceQtyStep(group.id, idx, -1)}
+                                                                        aria-label="إنقاص العدد"
+                                                                    >
+                                                                        −
+                                                                    </button>
+                                                                    <input
+                                                                        type="number"
+                                                                        inputMode="numeric"
+                                                                        value={row.qty}
+                                                                        onChange={(e) => handlePieceRowChange(group.id, idx, 'qty', e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10)))}
+                                                                        min="0"
+                                                                        className="piece-step-input"
+                                                                        aria-label="العدد"
+                                                                    />
+                                                                    <button
+                                                                        type="button"
+                                                                        className="piece-step-btn"
+                                                                        onClick={() => handlePieceQtyStep(group.id, idx, 1)}
+                                                                        aria-label="زيادة العدد"
+                                                                    >
+                                                                        +
+                                                                    </button>
                                                                 </div>
-
-                                                                <div className="piece-card-pricing">
-                                                                    <div className="piece-price-item">
-                                                                        <span className="piece-price-label">سعر القطعة:</span>
-                                                                        <span className="piece-price-val">{itemPrice.toLocaleString()} ج.م</span>
-                                                                    </div>
-                                                                    <div className="piece-price-item piece-price-total">
-                                                                        <span className="piece-price-label">الإجمالي:</span>
-                                                                        <span className="piece-price-val-total">{totalItemCost.toLocaleString()} ج.م</span>
-                                                                    </div>
-                                                                </div>
+                                                                <span className="piece-row-total">{totalItemCost.toLocaleString()} ج.م</span>
                                                             </div>
                                                         </div>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleRemovePieceRow(group.id, idx)}
+                                                            className="piece-row-delete"
+                                                            title="حذف البند"
+                                                            aria-label="حذف البند"
+                                                        >
+                                                            <Trash size={15} />
+                                                        </button>
                                                     </div>
                                                 );
                                             })}

@@ -47,8 +47,9 @@ export function DebtBook() {
     const filtered = useMemo(() => {
         const q = searchQuery.trim();
         if (!q) return debtors;
+        const digits = q.replace(/[^0-9]/g, '').replace(/^0+/, '');
         return debtors.filter(d =>
-            d.name.includes(q) || (d.phone && d.phone.includes(q.replace(/[^0-9]/g, '')))
+            d.name.includes(q) || (digits.length > 0 && d.phone && d.phone.includes(digits))
         );
     }, [debtors, searchQuery]);
 

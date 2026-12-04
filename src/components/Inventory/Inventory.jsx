@@ -86,9 +86,9 @@ export function Inventory() {
     }, [loadItems]);
 
     const filtered = useMemo(() => {
-        const q = searchQuery.trim();
+        const q = searchQuery.trim().toLowerCase();
         if (!q) return items;
-        return items.filter((it) => (it.name || '').includes(q));
+        return items.filter((it) => (it.name || '').toLowerCase().includes(q));
     }, [items, searchQuery]);
 
     const totalValue = useMemo(
