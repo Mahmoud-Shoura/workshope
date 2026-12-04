@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
+import { syncOrderInventory } from '../utils/inventoryLink';
 
 export const generateSerialNumber = (orders = []) => {
     let maxNum = 1000;
@@ -459,11 +460,45 @@ function useGlassStoreInternal() {
                 customer_phone: phone,
             });
             setOrders(prev => [normalized, ...prev]);
+
+            // خصم المخزون للأصناف المربوطة بالفاتورة (لو فيه)
+            // الموظف مش مسموح له يعدل المخزون، فبنحاولش اصلا
+            try {
+                if (userRole !== 'owner' && userRole !== 'accountant') return normalized;
+                const inv = await syncOrderInventory({
+                    workshopId: activeWorkshop.id,
+                    orderId: data.id,
+                    items: insertPayload.items,
+                    reason: `فاتورة ${serialNumber}`,
+                    createdBy: currentUser?.id || null,
+                });
+                if (!inv.ok) normalized.inventoryWarning = inv.message;
+                else if (inv.changed > 0) normalized.inventoryDeducted = inv.changed;
+            } catch (e) {
+                normalized.inventoryWarning = e?.message || 'خطأ غير متوقع في المخزون';
+            }
+
             return normalized;
         }
     };
 
     const deleteOrder = async (id) => {
+        const order = orders.find(o => o.id === id);
+        // رجّع كميات المخزون اللي الفاتورة خصمتها قبل المسح
+        if (activeWorkshop?.id && order) {
+            try {
+                await syncOrderInventory({
+                    workshopId: activeWorkshop.id,
+                    orderId: id,
+                    items: order.items || [],
+                    reason: `مسح فاتورة ${order.serialNumber || ''}`.trim(),
+                    reverse: true,
+                    createdBy: currentUser?.id || null,
+                });
+            } catch (e) {
+                console.error('inventory reverse error:', e);
+            }
+        }
         const { error } = await supabase
             .from('orders')
             .delete()
@@ -597,6 +632,24 @@ function useGlassStoreInternal() {
                 remaining_balance: newRemaining
             });
             setOrders(prev => prev.map(o => (o.id === orderId ? merged : o)));
+
+            // لو البنود اتغيرت، ظبط فرق المخزون
+            if (dbFields.items !== undefined && activeWorkshop?.id && (userRole === 'owner' || userRole === 'accountant')) {
+                try {
+                    const inv = await syncOrderInventory({
+                        workshopId: activeWorkshop.id,
+                        orderId,
+                        items: dbFields.items,
+                        reason: `تعديل فاتورة ${serialNumber}`,
+                        createdBy: currentUser?.id || null,
+                    });
+                    if (!inv.ok) merged.inventoryWarning = inv.message;
+                    else if (inv.changed > 0) merged.inventoryDeducted = inv.changed;
+                } catch (e) {
+                    merged.inventoryWarning = e?.message || 'خطأ غير متوقع في المخزون';
+                }
+            }
+
             return merged;
         } else {
             console.error('updateOrder error:', error);

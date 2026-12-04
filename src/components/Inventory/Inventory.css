@@ -430,6 +430,32 @@
     width: 100%;
 }
 
+.inv-size-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.inv-size-row input {
+    flex: 1;
+    min-width: 0;
+    text-align: center;
+}
+
+.inv-size-x {
+    font-weight: 700;
+    opacity: 0.6;
+    flex: 0 0 auto;
+}
+
+.inv-field-hint {
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--text-color, #1f2937);
+    opacity: 0.65;
+    margin: 0;
+}
+
 .inv-kind-row {
     display: flex;
     gap: 8px;

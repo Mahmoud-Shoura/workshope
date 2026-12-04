@@ -649,7 +649,7 @@ export function Calculator() {
                         typeId: group.typeId,
                         typeName: type?.name || '',
                         unit: type?.unit || '',
-                        description: item.description || '',
+                        description: (item.description || '').trim() || (type?.name || ''),
                         isPiece,
                         // حقول قديمة محفوظة للتوافق مع باقي الشاشات
                         isAddLinear: false,
@@ -813,6 +813,13 @@ export function Calculator() {
         window.open(whatsappUrl, '_blank');
     };
 
+    // ملاحظة المخزون بتتضاف لرسالة الحفظ: خصم تم، أو سبب إنه ماحصلش
+    const invNote = (order) => {
+        if (order?.inventoryWarning) return `\n\nملاحظة: المخزون ماتخصمش (${order.inventoryWarning})`;
+        if (order?.inventoryDeducted > 0) return '\n\nتم خصم المخزون تلقائيًا ✅';
+        return '';
+    };
+
     const handleSave = async () => {
         if (!customerName) return alert('برجاء إدخال اسم العميل');
         if (activeItems.length === 0) return alert('برجاء إدخال أصناف أو مقاسات صحيحة أولاً');
@@ -836,7 +843,7 @@ export function Calculator() {
 
         if (editingOrderId) {
             // Update existing order
-            await updateOrder(editingOrderId, {
+            const updatedOrder = await updateOrder(editingOrderId, {
                 customerName: customerName.trim(),
                 customerPhone: phoneNumber.trim(),
                 phoneNumber: phoneNumber.trim(),
@@ -851,11 +858,11 @@ export function Calculator() {
                 remainingBalance: remainingAmount,
                 paymentHistory: [...otherPayments, ...invoicePaymentEntry],
             });
-            alert(`تم تحديث الفاتورة (${currentSerial}) بنجاح! ✅`);
+            alert(`تم تحديث الفاتورة (${currentSerial}) بنجاح! ✅${invNote(updatedOrder)}`);
             setEditingOrderId(null);
         } else {
             // Save new order
-            await saveOrder({
+            const savedOrder = await saveOrder({
                 customerName: customerName.trim(),
                 customerPhone: phoneNumber.trim(),
                 phoneNumber: phoneNumber.trim(),
@@ -871,7 +878,7 @@ export function Calculator() {
                 paymentHistory: invoicePaymentEntry,
                 date: selectedDate.toISOString()
             });
-            alert(`تم حفظ الطلب بنجاح! ✅ رقم الفاتورة: ${currentSerial}`);
+            alert(`تم حفظ الطلب بنجاح! ✅ رقم الفاتورة: ${currentSerial}${invNote(savedOrder)}`);
         }
         // Do NOT clear the form - user can clear manually via "فاتورة جديدة"
     };
@@ -1133,7 +1140,7 @@ export function Calculator() {
                                                 <thead>
                                                     <tr>
                                                         <th style={{ width: '40px' }}>#</th>
-                                                        <th>البيان / الوصف (اختياري)</th>
+                                                        <th>البيان / الوصف</th>
                                                         <th style={{ width: '120px' }}>العدد (قطع)</th>
                                                         <th style={{ width: '120px' }}>سعر القطعة</th>
                                                         <th style={{ width: '120px' }}>الإجمالي</th>
@@ -1152,7 +1159,7 @@ export function Calculator() {
                                                                         type="text"
                                                                         value={row.description || ''}
                                                                         onChange={(e) => handlePieceRowChange(group.id, idx, 'desc', e.target.value)}
-                                                                        placeholder="مثال: مقبض، رف، برواز، توصيل..."
+                                                                        placeholder={type?.name || 'البيان'}
                                                                         className="piece-table-input"
                                                                     />
                                                                 </td>
@@ -1198,7 +1205,7 @@ export function Calculator() {
                                                                 type="text"
                                                                 value={row.description || ''}
                                                                 onChange={(e) => handlePieceRowChange(group.id, idx, 'desc', e.target.value)}
-                                                                placeholder="البيان (اختياري)"
+                                                                placeholder={type?.name || 'البيان'}
                                                                 className="piece-row-desc"
                                                             />
                                                             <div className="piece-row-controls">

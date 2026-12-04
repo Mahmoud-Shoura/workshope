@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Package, Search, Plus, Pencil, Trash2, ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, History, AlertTriangle, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useGlassStore } from '../../hooks/useGlassStore';
+import { sheetAreaM2 } from '../../utils/inventoryLink';
 import './Inventory.css';
 
 const UNIT_LABELS = {
@@ -14,6 +15,13 @@ const UNIT_LABELS = {
 };
 
 const KIND_LABELS = { in: 'وارد', out: 'صادر', adjust: 'جرد' };
+
+// وحدة صنف الفاتورة (خامة) بلغة المستخدم
+const typeUnitLabel = (unit) => {
+    if (unit === 'm2') return 'م²';
+    if (unit === 'piece') return 'قطعة';
+    return 'م.ط';
+};
 
 const MIGRATION_FILE_NAME = '20261128190000_inventory.sql';
 
@@ -31,13 +39,20 @@ const isMissingTableError = (error) => {
     );
 };
 
+// الخامات بتتعرض بعدد صحيح (اللي فاضل بالكامل) والكسر بيفضل محفوظ في الحساب
+const displayQty = (item) => {
+    const q = Number(item?.quantity || 0);
+    if (item?.unit === 'sheet' && sheetAreaM2(item) > 0) return Math.floor(q + 1e-9);
+    return q;
+};
+
 const formatNumber = (n) => {
     const num = Number(n || 0);
     return num % 1 === 0 ? String(num) : num.toFixed(2);
 };
 
 export function Inventory() {
-    const { activeWorkshop, userRole, currentUser } = useGlassStore();
+    const { activeWorkshop, userRole, currentUser, glassTypes } = useGlassStore();
     const canManage = userRole === 'owner' || userRole === 'accountant';
 
     const [items, setItems] = useState([]);
@@ -54,6 +69,8 @@ export function Inventory() {
     const [historyLoading, setHistoryLoading] = useState(false);
     const [actionError, setActionError] = useState('');
     const [saving, setSaving] = useState(false);
+    // هل أعمدة ربط المخزون بالفاتورة موجودة في قاعدة البيانات؟
+    const [linkReady, setLinkReady] = useState(false);
 
     const wId = activeWorkshop?.id;
 
@@ -85,11 +102,28 @@ export function Inventory() {
         return () => clearTimeout(t);
     }, [loadItems]);
 
+    // فحص مرة واحدة: لو الأعمدة الجديدة موجودة، نفعّل خانات الربط
+    useEffect(() => {
+        let alive = true;
+        const probe = async () => {
+            if (!wId) return;
+            const { error } = await supabase
+                .from('inventory_items')
+                .select('glass_type_id')
+                .limit(1);
+            if (alive) setLinkReady(!error);
+        };
+        probe();
+        return () => { alive = false; };
+    }, [wId]);
+
     const filtered = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
         if (!q) return items;
         return items.filter((it) => (it.name || '').toLowerCase().includes(q));
     }, [items, searchQuery]);
+
+    const linkedTypeName = (item) => (glassTypes || []).find((t) => t.id === item?.glass_type_id)?.name || '';
 
     const totalValue = useMemo(
         () => filtered.reduce((sum, it) => sum + Number(it.quantity || 0) * Number(it.cost_price || 0), 0),
@@ -102,10 +136,10 @@ export function Inventory() {
     );
 
     // ---------- إضافة / تعديل صنف ----------
-    const [form, setForm] = useState({ name: '', unit: 'piece', quantity: '0', min_quantity: '0', cost_price: '0', notes: '' });
+    const [form, setForm] = useState({ name: '', unit: 'piece', quantity: '0', min_quantity: '0', cost_price: '0', notes: '', sheet_length: '', sheet_width: '', glass_type_id: '' });
 
     const openAddDialog = () => {
-        setForm({ name: '', unit: 'sheet', quantity: '0', min_quantity: '0', cost_price: '0', notes: '' });
+        setForm({ name: '', unit: 'sheet', quantity: '0', min_quantity: '0', cost_price: '0', notes: '', sheet_length: '', sheet_width: '', glass_type_id: '' });
         setActionError('');
         setItemDialog({ mode: 'add' });
     };
@@ -118,6 +152,9 @@ export function Inventory() {
             min_quantity: String(item.min_quantity ?? 0),
             cost_price: String(item.cost_price ?? 0),
             notes: item.notes || '',
+            sheet_length: item.sheet_length != null ? String(item.sheet_length) : '',
+            sheet_width: item.sheet_width != null ? String(item.sheet_width) : '',
+            glass_type_id: item.glass_type_id || '',
         });
         setActionError('');
         setItemDialog({ mode: 'edit', item });
@@ -136,6 +173,17 @@ export function Inventory() {
             setActionError('الأرقام لازم تكون صفر أو أكتر.');
             return;
         }
+        const hasL = String(form.sheet_length).trim() !== '';
+        const hasW = String(form.sheet_width).trim() !== '';
+        if (hasL !== hasW) {
+            setActionError('اكتب طول وعرض الخامة مع بعض، أو سيبهم فاضيين.');
+            return;
+        }
+        const linkFields = linkReady ? {
+            sheet_length: hasL ? Number(form.sheet_length) : null,
+            sheet_width: hasW ? Number(form.sheet_width) : null,
+            glass_type_id: form.glass_type_id || null,
+        } : {};
         setSaving(true);
         setActionError('');
         if (itemDialog.mode === 'add') {
@@ -149,6 +197,7 @@ export function Inventory() {
                     min_quantity: minQty,
                     cost_price: costPrice,
                     notes: form.notes.trim() || null,
+                    ...linkFields,
                 })
                 .select()
                 .single();
@@ -177,6 +226,7 @@ export function Inventory() {
                     min_quantity: minQty,
                     cost_price: costPrice,
                     notes: form.notes.trim() || null,
+                    ...linkFields,
                 })
                 .eq('id', itemDialog.item.id);
             if (error) {
@@ -382,12 +432,16 @@ export function Inventory() {
                                     </strong>
                                     <span className="inv-row-meta">
                                         الحد الأدنى: {formatNumber(minQty)} {UNIT_LABELS[it.unit] || it.unit}
+                                        {sheetAreaM2(it) > 0
+                                            ? ` • الخامة ${formatNumber(it.sheet_length)}×${formatNumber(it.sheet_width)} سم (≈ ${formatNumber(qty * sheetAreaM2(it))} م²)`
+                                            : ''}
+                                        {it.glass_type_id && linkedTypeName(it) ? ` • مرتبط بفاتورة: ${linkedTypeName(it)}` : ''}
                                         {it.notes ? ` • ${it.notes}` : ''}
                                     </span>
                                 </div>
                                 <div className="inv-row-nums">
                                     <div className="inv-row-qty">
-                                        <strong>{formatNumber(qty)}</strong>
+                                        <strong>{formatNumber(displayQty(it))}</strong>
                                         <span>{UNIT_LABELS[it.unit] || it.unit}</span>
                                     </div>
                                     <div className="inv-row-value">
@@ -433,6 +487,53 @@ export function Inventory() {
                                     {Object.entries(UNIT_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                                 </select>
                             </label>
+                            {linkReady && form.unit === 'sheet' && (
+                                <div className="inv-field">
+                                    <span>مقاس الخامة الواحدة (سم)</span>
+                                    <div className="inv-size-row">
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            step="any"
+                                            placeholder="الطول"
+                                            value={form.sheet_length}
+                                            onChange={(e) => setForm({ ...form, sheet_length: e.target.value })}
+                                        />
+                                        <span className="inv-size-x">×</span>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            step="any"
+                                            placeholder="العرض"
+                                            value={form.sheet_width}
+                                            onChange={(e) => setForm({ ...form, sheet_width: e.target.value })}
+                                        />
+                                    </div>
+                                    <small className="inv-field-hint">لو كتبت المقاس، الفواتير بتخصم بالمساحة وتتحول لعدد خامات.</small>
+                                </div>
+                            )}
+                            {linkReady && (
+                                <label className="inv-field">
+                                    <span>الصنف المرتبط في الفاتورة (اختياري)</span>
+                                    <select
+                                        value={form.glass_type_id}
+                                        onChange={(e) => setForm({ ...form, glass_type_id: e.target.value })}
+                                    >
+                                        <option value="">بدون ربط</option>
+                                        {(glassTypes || []).map((t) => (
+                                            <option key={t.id} value={t.id}>
+                                                {t.name} ({t.price} ج.م / {typeUnitLabel(t.unit)})
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <small className="inv-field-hint">أي بند في فاتورة بنفس الصنف هيتخصم من المخزون تلقائيًا وقت الحفظ.</small>
+                                </label>
+                            )}
+                            {!linkReady && (
+                                <p className="inv-field-hint">
+                                    لتفعيل ربط المخزون بالفواتير، شغّل ملف الـ SQL المرفق (بيضيف أعمدة فاضية بس، من غير أي تغيير في البيانات).
+                                </p>
+                            )}
                             {itemDialog.mode === 'add' && (
                                 <label className="inv-field">
                                     <span>الكمية الافتتاحية</span>
