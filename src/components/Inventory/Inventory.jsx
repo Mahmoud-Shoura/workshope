@@ -141,6 +141,7 @@ export function Inventory() {
     const openAddDialog = () => {
         setForm({ name: '', unit: 'sheet', quantity: '0', min_quantity: '0', cost_price: '0', notes: '', sheet_length: '', sheet_width: '', glass_type_id: '' });
         setActionError('');
+        setCostManual(false);
         setItemDialog({ mode: 'add' });
     };
 
@@ -157,10 +158,46 @@ export function Inventory() {
             glass_type_id: item.glass_type_id || '',
         });
         setActionError('');
+        setCostManual(true);
         setItemDialog({ mode: 'edit', item });
     };
 
+    // سعر التكلفة التلقائي: سعر صنف الفاتورة المربوط × مساحة الخامة (أو السعر نفسه للقطعة)
+    const autoCostFor = (f) => {
+        const t = (glassTypes || []).find((x) => x.id === f.glass_type_id);
+        if (!t) return null;
+        const price = Number(t.price) || 0;
+        if (t.unit === 'piece') return price;
+        if (t.unit === 'm2') {
+            if (f.unit === 'm2') return price;
+            const l = Number(f.sheet_length) || 0;
+            const w = Number(f.sheet_width) || 0;
+            if (f.unit === 'sheet' && l > 0 && w > 0) return Math.round(price * (l * w) / 10000 * 100) / 100;
+        }
+        return null;
+    };
+    const [costManual, setCostManual] = useState(false);
+    const patchForm = (patch) => {
+        setForm((prev) => {
+            const next = { ...prev, ...patch };
+            if (!costManual && !('cost_price' in patch)) {
+                const c = autoCostFor(next);
+                if (c != null) next.cost_price = String(c);
+            }
+            return next;
+        });
+    };
+
     const saveItem = async () => {
+        try {
+            await saveItemInner();
+        } catch (e) {
+            setSaving(false);
+            setActionError('مفيش اتصال بقاعدة البيانات دلوقتي (' + (e?.message || 'خطأ شبكة') + '). اتأكد من النت وجرب تاني.');
+        }
+    };
+
+    const saveItemInner = async () => {
         const name = form.name.trim();
         if (!name) {
             setActionError('اكتب اسم الصنف.');
@@ -202,7 +239,7 @@ export function Inventory() {
                 .select()
                 .single();
             if (error) {
-                setActionError('مش قادر أضيف الصنف: ' + (error.message || ''));
+                setActionError('مش قادر أضيف الصنف: ' + (error.message || '') + (error.code ? ` [${error.code}]` : ''));
                 setSaving(false);
                 return;
             }
@@ -483,7 +520,7 @@ export function Inventory() {
                             </label>
                             <label className="inv-field">
                                 <span>وحدة القياس</span>
-                                <select value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })}>
+                                <select value={form.unit} onChange={(e) => patchForm({ unit: e.target.value })}>
                                     {Object.entries(UNIT_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                                 </select>
                             </label>
@@ -497,7 +534,7 @@ export function Inventory() {
                                             step="any"
                                             placeholder="الطول"
                                             value={form.sheet_length}
-                                            onChange={(e) => setForm({ ...form, sheet_length: e.target.value })}
+                                            onChange={(e) => patchForm({ sheet_length: e.target.value })}
                                         />
                                         <span className="inv-size-x">×</span>
                                         <input
@@ -506,7 +543,7 @@ export function Inventory() {
                                             step="any"
                                             placeholder="العرض"
                                             value={form.sheet_width}
-                                            onChange={(e) => setForm({ ...form, sheet_width: e.target.value })}
+                                            onChange={(e) => patchForm({ sheet_width: e.target.value })}
                                         />
                                     </div>
                                     <small className="inv-field-hint">لو كتبت المقاس، الفواتير بتخصم بالمساحة وتتحول لعدد خامات.</small>
@@ -517,7 +554,7 @@ export function Inventory() {
                                     <span>الصنف المرتبط في الفاتورة (اختياري)</span>
                                     <select
                                         value={form.glass_type_id}
-                                        onChange={(e) => setForm({ ...form, glass_type_id: e.target.value })}
+                                        onChange={(e) => { setCostManual(false); patchForm({ glass_type_id: e.target.value }); }}
                                     >
                                         <option value="">بدون ربط</option>
                                         {(glassTypes || []).map((t) => (
@@ -546,7 +583,8 @@ export function Inventory() {
                             </label>
                             <label className="inv-field">
                                 <span>سعر التكلفة (ج.م)</span>
-                                <input type="number" min="0" step="any" value={form.cost_price} onChange={(e) => setForm({ ...form, cost_price: e.target.value })} />
+                                <input type="number" min="0" step="any" value={form.cost_price} onChange={(e) => { setCostManual(true); setForm({ ...form, cost_price: e.target.value }); }} />
+                                {linkReady && form.glass_type_id && !costManual && <small className="inv-field-hint">اتحسب تلقائي من سعر الصنف المرتبط ومقاس الخامة. تقدر تعدله.</small>}
                             </label>
                             <label className="inv-field">
                                 <span>ملاحظات (اختياري)</span>
