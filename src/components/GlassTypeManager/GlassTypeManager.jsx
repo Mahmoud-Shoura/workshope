@@ -165,6 +165,12 @@ export function GlassTypeManager() {
                 </button>
             </div>
 
+            {activeTab === 'types' && (
+                <p className="inventory-hint">
+                    أي خامة بتضيفها هنا بتظهر في صفحة «المخزون» فاضية تلقائيًا، وتدوس عليها هناك وتضيف كميتها وسعرها.
+                </p>
+            )}
+
             {/* Form for Glass Types */}
             {isAdding && activeTab === 'types' && (
                 <form onSubmit={handleTypeSubmit} className="inventory-form">
@@ -198,7 +204,9 @@ export function GlassTypeManager() {
                             >
                                 <option value="m2">للمتر المربع (م²)</option>
                                 <option value="piece">بالقطعة</option>
+                                <option value="linear_x1">متر طولي ×1</option>
                                 <option value="linear_x2">متر طولي ×2</option>
+                                <option value="linear_x3">متر طولي ×3</option>
                                 <option value="linear_x4">متر طولي ×4</option>
                             </select>
                         </div>
@@ -285,8 +293,7 @@ export function GlassTypeManager() {
                                     {type.price} ج.م <span>/ {
                                         type.unit === 'm2' ? 'م²' :
                                             type.unit === 'piece' ? 'قطعة' :
-                                                type.unit === 'linear_x2' ? 'م.ط ×2' :
-                                                    'م.ط ×4'
+                                                `م.ط ×${(/^linear_x(\d+)$/.exec(type.unit) || [])[1] || ''}`
                                     }</span>
                                 </p>
                             </div>

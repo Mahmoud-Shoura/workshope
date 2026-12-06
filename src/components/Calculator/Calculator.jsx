@@ -3,6 +3,7 @@ import { Plus, Trash, Save, Printer, MessageCircle, FilePlus, Edit2, BookUser } 
 import { useGlassStore, generateSerialNumber } from '../../hooks/useGlassStore';
 import { PrintSheetModal } from '../PrintSheet/PrintSheetModal';
 import { hueAt, hueForSerial, nextColorIdx } from '../../utils/tint';
+import { toastSuccess, toastError, toastInfo } from '../Toast/toast';
 import '../../utils/tint.css';
 import './Calculator.css';
 
@@ -29,11 +30,18 @@ const EDIT_ORDER_KEY = 'edit_order_pending';  // written by History, read here o
 // وحدات الحساب اللي يقدر البرنامج يعملها (تقدر تضيف أي وحدة منهم فوق وحدة الصنف الأساسية)
 const EXTRA_UNITS = [
     { unit: 'm2', name: 'متر مربع (م²)', short: 'م²' },
-    { unit: 'linear_x2', name: 'متر طولي (محيط × 2)', short: 'م.ط' },
+    { unit: 'linear_x1', name: 'متر طولي (محيط × 1)', short: 'م.ط×1' },
+    { unit: 'linear_x2', name: 'متر طولي (محيط × 2)', short: 'م.ط×2' },
+    { unit: 'linear_x3', name: 'متر طولي (محيط × 3)', short: 'م.ط×3' },
     { unit: 'linear_x4', name: 'متر طولي (محيط × 4)', short: 'م.ط×4' },
     { unit: 'piece', name: 'قطعة (بالعدد)', short: 'قطعة' },
 ];
 const extraUnitInfo = (unit) => EXTRA_UNITS.find(u => u.unit === unit);
+// مضاعف المحيط للوحدات الطولية (linear_x1 .. linear_x4)، أو 0 لو الوحدة مش طولية
+const linearMultiplier = (unit) => {
+    const m = /^linear_x(\d+)$/.exec(unit || '');
+    return m ? Number(m[1]) : 0;
+};
 
 // ───────── Helpers ─────────
 const unitLabel = (unit) => {
@@ -241,7 +249,7 @@ export function Calculator() {
                 console.log('Contacts picker cancelled:', err);
             }
         } else {
-            alert('خاصية الوصول لأسماء الهاتف (Contact Picker) مدعومة في متصفح Chrome على الهواتف الذكية (Android).\nيمكنك كتابة رقم الهاتف مباشرة.');
+            toastInfo('اختيار الأسماء من جهات الاتصال بيشتغل على Chrome في الموبايل. اكتب الرقم بإيدك هنا.');
         }
     };
 
@@ -347,7 +355,18 @@ export function Calculator() {
         setGroups([...groups, makeGroup(Date.now(), nextColorIdx(groups))]);
     };
 
+    // كتابة المقاسات: مبنعرضش رسالة خطأ على سطر لسه بيتكتب، بنستنى الكتابة تهدى شوية
+    const [isTyping, setIsTyping] = useState(false);
+    const typingTimer = useRef(null);
+    const markTyping = () => {
+        setIsTyping(true);
+        if (typingTimer.current) clearTimeout(typingTimer.current);
+        typingTimer.current = setTimeout(() => setIsTyping(false), 1600);
+    };
+    useEffect(() => () => { if (typingTimer.current) clearTimeout(typingTimer.current); }, []);
+
     const updateGroup = (id, field, value) => {
+        if (field === 'inputText') markTyping();
         setGroups(groups.map(group => group.id === id ? { ...group, [field]: value } : group));
     };
 
@@ -572,10 +591,8 @@ export function Calculator() {
             let measure = 0;
             if (ex.unit === 'm2') {
                 measure = ((length * width) / 10000) * safeQty;
-            } else if (ex.unit === 'linear_x2') {
-                measure = (((length + width) * 2) / 100) * safeQty;
-            } else if (ex.unit === 'linear_x4') {
-                measure = (((length + width) * 4) / 100) * safeQty;
+            } else if (linearMultiplier(ex.unit)) {
+                measure = (((length + width) * linearMultiplier(ex.unit)) / 100) * safeQty;
             } else if (ex.unit === 'piece') {
                 measure = safeQty;
             }
@@ -605,12 +622,8 @@ export function Calculator() {
         } else if (type.unit === 'piece') {
             area = 0;
             cost = safeQty * type.price;
-        } else if (type.unit === 'linear_x2') {
-            const linearMeters = ((length + width) * 2) / 100;
-            area = linearMeters * safeQty;
-            cost = area * type.price;
-        } else if (type.unit === 'linear_x4') {
-            const linearMeters = ((length + width) * 4) / 100;
+        } else if (linearMultiplier(type.unit)) {
+            const linearMeters = ((length + width) * linearMultiplier(type.unit)) / 100;
             area = linearMeters * safeQty;
             cost = area * type.price;
         }
@@ -803,8 +816,8 @@ export function Calculator() {
     };
 
     const handleSendWhatsApp = () => {
-        if (!phoneNumber) return alert('برجاء إدخال رقم الهاتف');
-        if (activeItems.length === 0) return alert('برجاء إدخال أصناف أو مقاسات صحيحة أولاً');
+        if (!phoneNumber) return toastError('اكتب رقم الهاتف الأول عشان تبعت على واتساب');
+        if (activeItems.length === 0) return toastError('ضيف صنف أو مقاس صحيح الأول');
 
         const message = formatWhatsAppMessage();
         const phone = phoneNumber.replace(/[^0-9]/g, '');
@@ -816,13 +829,13 @@ export function Calculator() {
     // ملاحظة المخزون بتتضاف لرسالة الحفظ: خصم تم، أو سبب إنه ماحصلش
     const invNote = (order) => {
         if (order?.inventoryWarning) return `\n\nملاحظة: المخزون ماتخصمش (${order.inventoryWarning})`;
-        if (order?.inventoryDeducted > 0) return '\n\nتم خصم المخزون تلقائيًا ✅';
+        if (order?.inventoryDeducted > 0) return `\n\nوتم خصم الخامات من المخزون تلقائيًا`;
         return '';
     };
 
     const handleSave = async () => {
-        if (!customerName) return alert('برجاء إدخال اسم العميل');
-        if (activeItems.length === 0) return alert('برجاء إدخال أصناف أو مقاسات صحيحة أولاً');
+        if (!customerName) return toastError('اكتب اسم العميل الأول');
+        if (activeItems.length === 0) return toastError('ضيف صنف أو مقاس صحيح الأول');
 
         const now = new Date();
         const selectedDate = new Date(orderDate);
@@ -858,7 +871,7 @@ export function Calculator() {
                 remainingBalance: remainingAmount,
                 paymentHistory: [...otherPayments, ...invoicePaymentEntry],
             });
-            alert(`تم تحديث الفاتورة (${currentSerial}) بنجاح! ✅${invNote(updatedOrder)}`);
+            toastSuccess(`تم تحديث الفاتورة ${currentSerial}${invNote(updatedOrder)}`);
             setEditingOrderId(null);
         } else {
             // Save new order
@@ -878,7 +891,7 @@ export function Calculator() {
                 paymentHistory: invoicePaymentEntry,
                 date: selectedDate.toISOString()
             });
-            alert(`تم حفظ الطلب بنجاح! ✅ رقم الفاتورة: ${currentSerial}${invNote(savedOrder)}`);
+            toastSuccess(`تم حفظ الفاتورة ${currentSerial}${invNote(savedOrder)}`);
         }
         // Do NOT clear the form - user can clear manually via "فاتورة جديدة"
     };
@@ -952,6 +965,7 @@ export function Calculator() {
                         <input
                             id="calc-deposit"
                             type="number"
+                            inputMode="decimal"
                             placeholder="0"
                             value={deposit}
                             onChange={e => setDeposit(e.target.value)}
@@ -964,6 +978,7 @@ export function Calculator() {
                         <input
                             id="calc-previous-balance"
                             type="number"
+                            inputMode="decimal"
                             placeholder="0"
                             value={previousBalance}
                             onChange={e => setPreviousBalance(e.target.value)}
@@ -1013,6 +1028,7 @@ export function Calculator() {
                                     />
                                     <input
                                         type="number"
+                                        inputMode="decimal"
                                         placeholder="المبلغ (ج.م)"
                                         value={pay.amount}
                                         onChange={e => updatePayment(pay.id, 'amount', e.target.value)}
@@ -1084,6 +1100,7 @@ export function Calculator() {
                     const type = glassTypes.find(t => t.id === group.typeId);
                     const isPiece = type?.unit === 'piece';
                     const parsedRows = parseMeasurementsText(group.inputText, isPiece);
+                    const lastRowId = parsedRows.length ? parsedRows[parsedRows.length - 1].id : null;
 
                     // الوحدات الإضافية المختارة لهذه المجموعة
                     const activeExtras = (group.extras || []).filter(e => extraUnitInfo(e.unit));
@@ -1380,11 +1397,15 @@ export function Calculator() {
                                                         <tbody>
                                                             {parsedRows.map((r, rIdx) => {
                                                                 if (!r.isValid) {
+                                                                    // السطر الأخير وهو لسه بيتكتب: نعرضه بهدوء من غير رسالة خطأ
+                                                                    const stillTyping = isTyping && r.id === lastRowId;
                                                                     return (
-                                                                        <tr key={r.id} className="preview-row-invalid">
+                                                                        <tr key={r.id} className={stillTyping ? 'preview-row-pending' : 'preview-row-invalid'}>
                                                                             <td>{rIdx + 1}</td>
-                                                                            <td colSpan={4 + activeExtras.length} className="error-text">
-                                                                                تنسيق غير مدعوم: "{r.raw}"
+                                                                            <td colSpan={4 + activeExtras.length} className={stillTyping ? 'pending-text' : 'error-text'}>
+                                                                                {stillTyping
+                                                                                    ? `بتكتب "${r.raw}"، هيتحسب أول ما تكتب الطول والعرض`
+                                                                                    : `تنسيق غير مدعوم: "${r.raw}"`}
                                                                             </td>
                                                                         </tr>
                                                                     );

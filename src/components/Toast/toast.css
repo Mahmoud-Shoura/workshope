@@ -1,0 +1,97 @@
+/* شريط رسائل داخلي (بديل نوافذ alert) — فوق التاب بار وأي نافذة */
+.app-toast-host {
+    position: fixed;
+    inset-inline: 12px;
+    bottom: 24px;
+    margin: 0 auto;
+    width: min(560px, calc(100% - 24px));
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    z-index: 400;
+    pointer-events: none;
+    direction: rtl;
+}
+
+.app-toast {
+    pointer-events: auto;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--card-bg, #fff);
+    color: var(--text-color, #1f2937);
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-inline-start: 5px solid #6b7280;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+    font-size: 15px;
+    line-height: 1.6;
+    cursor: pointer;
+    animation: app-toast-in 0.18s ease-out;
+}
+
+.app-toast-text {
+    white-space: pre-line;
+    word-break: break-word;
+    flex: 1;
+}
+
+.app-toast-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin-top: 3px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
+    color: #fff;
+    background: #6b7280;
+}
+
+.app-toast-success .app-toast-icon { background: #16a34a; }
+.app-toast-error .app-toast-icon { background: #dc2626; }
+.app-toast-info .app-toast-icon { background: #2563eb; }
+
+.app-toast-success {
+    border-inline-start-color: #16a34a;
+}
+
+.app-toast-error {
+    border-inline-start-color: #dc2626;
+}
+
+.app-toast-info {
+    border-inline-start-color: #2563eb;
+}
+
+.app-toast-out {
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+@keyframes app-toast-in {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* الموبايل: فوق التاب بار الثابت */
+@media (max-width: 640px) {
+    .app-toast-host {
+        bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    }
+    .app-toast {
+        font-size: 14.5px;
+        padding: 11px 12px;
+    }
+}
+
+@media print {
+    .app-toast-host { display: none !important; }
+}

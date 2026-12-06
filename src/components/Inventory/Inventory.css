@@ -623,6 +623,59 @@
     margin: 0;
 }
 
+/* خامات معرّفة لسه مافيهاش مخزون */
+.inv-virtual-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 8px 2px 0;
+    font-size: 13px;
+    color: var(--muted-text, #6b7280);
+}
+
+.inv-virtual-head span {
+    font-weight: 700;
+}
+
+.inv-row-virtual {
+    border-style: dashed;
+    border-color: rgba(22, 163, 74, 0.45);
+    background: transparent;
+    box-shadow: none;
+}
+
+.inv-empty-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(107, 114, 128, 0.12);
+    color: var(--muted-text, #6b7280);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.inv-btn-fill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 7px 12px;
+    border: none;
+    border-radius: 8px;
+    background: #16a34a;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.inv-btn-fill:hover {
+    background: #15803d;
+}
+
 @media (max-width: 520px) {
     .inv-container {
         padding: 14px;

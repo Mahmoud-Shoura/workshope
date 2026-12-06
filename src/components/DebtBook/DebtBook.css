@@ -49,6 +49,40 @@
     box-sizing: border-box;
 }
 
+/* مساحة أيقونة البحث + زر المسح (لازم تكون أقوى من تنسيق input العام) */
+.debtbook-search[type="text"] {
+    padding-block: 10px;
+    padding-inline-start: 40px;
+    padding-inline-end: 12px;
+}
+
+.debtbook-search[type="text"].has-clear {
+    padding-inline-end: 36px;
+}
+
+.debtbook-search-clear {
+    position: absolute;
+    inset-inline-end: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted-text, #9ca3af);
+    cursor: pointer;
+}
+
+.debtbook-search-clear:hover {
+    background: var(--border-color, #e5e7eb);
+    color: var(--text-color, #1f2937);
+}
+
 .debtbook-total-card {
     display: flex;
     flex-direction: column;

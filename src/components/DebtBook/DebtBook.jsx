@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Search, MessageCircle, Wallet, AlertCircle } from 'lucide-react';
+import { Search, MessageCircle, Wallet, AlertCircle, X } from 'lucide-react';
 import { useGlassStore } from '../../hooks/useGlassStore';
 import './DebtBook.css';
 
@@ -90,11 +90,23 @@ export function DebtBook() {
                     <Search size={18} className="debtbook-search-icon" />
                     <input
                         type="text"
-                        className="debtbook-search"
+                        className={'debtbook-search' + (searchQuery ? ' has-clear' : '')}
                         placeholder="ابحث باسم العميل أو رقم الهاتف..."
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Escape') setSearchQuery(''); }}
                     />
+                    {searchQuery && (
+                        <button
+                            type="button"
+                            className="debtbook-search-clear"
+                            onClick={() => setSearchQuery('')}
+                            aria-label="مسح البحث"
+                            title="مسح البحث"
+                        >
+                            <X size={16} />
+                        </button>
+                    )}
                 </div>
             </div>
 

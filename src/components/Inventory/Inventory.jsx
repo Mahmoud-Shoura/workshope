@@ -23,6 +23,15 @@ const typeUnitLabel = (unit) => {
     return 'م.ط';
 };
 
+// وحدة المخزون الافتراضية لخامة معرّفة في الحاسبة
+const defaultInvUnitFor = (type) => {
+    if (type?.unit === 'piece') return 'piece';
+    if (type?.unit === 'metre') return 'metre';
+    return 'sheet';
+};
+
+const normalizeName = (s) => String(s || '').trim().replace(/\s+/g, ' ');
+
 const MIGRATION_FILE_NAME = '20261128190000_inventory.sql';
 
 // هل الخطأ بسبب إن جداول المخزون لسه مش موجودة في قاعدة البيانات؟
@@ -39,16 +48,20 @@ const isMissingTableError = (error) => {
     );
 };
 
-// الخامات بتتعرض بعدد صحيح (اللي فاضل بالكامل) والكسر بيفضل محفوظ في الحساب
-const displayQty = (item) => {
-    const q = Number(item?.quantity || 0);
-    if (item?.unit === 'sheet' && sheetAreaM2(item) > 0) return Math.floor(q + 1e-9);
-    return q;
-};
+// الكمية بتتعرض زي ما هي بالظبط (بالكسور): الخامة المستهلكة جزئيًا بتفضل باينة
+// (16.8 خامة) بدل ما تتقرب لعدد صحيح، عشان الرقم يطابق قيمة المخزون والخصم.
+const displayQty = (item) => Number(item?.quantity || 0);
 
 const formatNumber = (n) => {
     const num = Number(n || 0);
     return num % 1 === 0 ? String(num) : num.toFixed(2);
+};
+
+// كمية المخزون: من غير أصفار زيادة (16.8 مش 16.80، و16.75 بتفضل 16.75)
+const formatQty = (n) => {
+    const num = Number(n || 0);
+    if (num % 1 === 0) return String(num);
+    return String(Math.round(num * 100) / 100);
 };
 
 export function Inventory() {
@@ -125,6 +138,39 @@ export function Inventory() {
 
     const linkedTypeName = (item) => (glassTypes || []).find((t) => t.id === item?.glass_type_id)?.name || '';
 
+    // الخامات اللي عرّفها في الحاسبة ولسه ملهاش صنف في المخزون: بتتعرض فاضية تحت
+    const materialRows = useMemo(() => {
+        if (!linkReady) return [];
+        const coveredIds = new Set();
+        const coveredNames = [];
+        items.forEach((it) => {
+            if (it.glass_type_id) coveredIds.add(it.glass_type_id);
+            const n = normalizeName(it.name).toLowerCase();
+            if (n) coveredNames.push(n);
+        });
+        return (glassTypes || [])
+            .filter((t) => {
+                if (coveredIds.has(t.id)) return false;
+                const tn = normalizeName(t.name).toLowerCase();
+                if (!tn) return false;
+                return !coveredNames.some((n) => n === tn || n.startsWith(tn));
+            })
+            .map((t) => ({
+                id: 'material-' + t.id,
+                __virtual: true,
+                glass_type_id: t.id,
+                name: t.name,
+                unit: defaultInvUnitFor(t),
+                _type: t,
+            }));
+    }, [items, glassTypes, linkReady]);
+
+    const filteredVirtual = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return materialRows;
+        return materialRows.filter((v) => (v.name || '').toLowerCase().includes(q));
+    }, [materialRows, searchQuery]);
+
     const totalValue = useMemo(
         () => filtered.reduce((sum, it) => sum + Number(it.quantity || 0) * Number(it.cost_price || 0), 0),
         [filtered]
@@ -162,20 +208,8 @@ export function Inventory() {
         setItemDialog({ mode: 'edit', item });
     };
 
-    // سعر التكلفة التلقائي: سعر صنف الفاتورة المربوط × مساحة الخامة (أو السعر نفسه للقطعة)
-    const autoCostFor = (f) => {
-        const t = (glassTypes || []).find((x) => x.id === f.glass_type_id);
-        if (!t) return null;
-        const price = Number(t.price) || 0;
-        if (t.unit === 'piece') return price;
-        if (t.unit === 'm2') {
-            if (f.unit === 'm2') return price;
-            const l = Number(f.sheet_length) || 0;
-            const w = Number(f.sheet_width) || 0;
-            if (f.unit === 'sheet' && l > 0 && w > 0) return Math.round(price * (l * w) / 10000 * 100) / 100;
-        }
-        return null;
-    };
+    // سعر الصنف في الفاتورة هو سعر البيع (فيه الربح)، مفيش سعر تكلفة منفصل، فالتكلفة بتتكتب يدوي.
+    const autoCostFor = () => null;
     const [costManual, setCostManual] = useState(false);
     const patchForm = (patch) => {
         setForm((prev) => {
@@ -186,6 +220,36 @@ export function Inventory() {
             }
             return next;
         });
+    };
+
+    // اختيار خامة معرّفة بيكتب اسمها ووحدتها لوحده
+    const handleTypePick = (typeId) => {
+        const t = (glassTypes || []).find((x) => x.id === typeId);
+        if (!t) {
+            patchForm({ glass_type_id: '' });
+            return;
+        }
+        const patch = { glass_type_id: typeId, name: t.name };
+        if (itemDialog?.mode === 'add') patch.unit = defaultInvUnitFor(t);
+        patchForm(patch);
+    };
+
+    // خامة معرّفة لسه ملهاش مخزون: نفتح الإضافة وهي متعبّية بالاسم والوحدة
+    const openAddFromMaterial = (v) => {
+        setForm({
+            name: v.name,
+            unit: v.unit,
+            quantity: '0',
+            min_quantity: '0',
+            cost_price: '0',
+            notes: '',
+            sheet_length: '',
+            sheet_width: '',
+            glass_type_id: v.glass_type_id,
+        });
+        setActionError('');
+        setCostManual(true);
+        setItemDialog({ mode: 'add' });
     };
 
     const saveItem = async () => {
@@ -416,7 +480,10 @@ export function Inventory() {
                 <div className="inv-total-card">
                     <span className="inv-total-label">قيمة المخزون الإجمالية</span>
                     <strong className="inv-total-value">{totalValue.toFixed(2)} ج.م</strong>
-                    <span className="inv-total-count">{filtered.length} صنف</span>
+                    <span className="inv-total-count">
+                        {filtered.length} صنف
+                        {filteredVirtual.length > 0 ? ` • ${filteredVirtual.length} خامة لسه فاضية` : ''}
+                    </span>
                 </div>
                 {lowStockCount > 0 && (
                     <div className="inv-lowstock-card">
@@ -435,13 +502,25 @@ export function Inventory() {
                     <AlertTriangle size={40} />
                     <p>{loadError}</p>
                 </div>
-            ) : filtered.length === 0 ? (
+            ) : filtered.length === 0 && filteredVirtual.length === 0 ? (
                 <div className="inv-empty">
                     <Package size={40} />
                     <p>{searchQuery ? 'لا توجد نتائج مطابقة للبحث.' : 'المخزون فاضي لسه. ابدأ بإضافة أول صنف.'}</p>
                 </div>
             ) : (
                 <div className="inv-list">
+                    {filtered.length === 0 && (
+                        <div className="inv-empty">
+                            <Package size={40} />
+                            <p>
+                                {!searchQuery
+                                    ? 'المخزون فاضي لسه. ابدأ بإضافة أول صنف.'
+                                    : (filteredVirtual.length > 0
+                                        ? 'مفيش صنف بالاسم ده في المخزون، بس فيه خامات معرّفة تحت.'
+                                        : 'لا توجد نتائج مطابقة للبحث.')}
+                            </p>
+                        </div>
+                    )}
                     {filtered.map((it) => {
                         const qty = Number(it.quantity || 0);
                         const minQty = Number(it.min_quantity || 0);
@@ -471,14 +550,14 @@ export function Inventory() {
                                         الحد الأدنى: {formatNumber(minQty)} {UNIT_LABELS[it.unit] || it.unit}
                                         {sheetAreaM2(it) > 0
                                             ? ` • الخامة ${formatNumber(it.sheet_length)}×${formatNumber(it.sheet_width)} سم (≈ ${formatNumber(qty * sheetAreaM2(it))} م²)`
-                                            : ''}
+                                            : (it.unit === 'sheet' ? ' • اكتب مقاس الخامة (طول×عرض) عشان الخصم من الفواتير يشتغل' : '')}
                                         {it.glass_type_id && linkedTypeName(it) ? ` • مرتبط بفاتورة: ${linkedTypeName(it)}` : ''}
                                         {it.notes ? ` • ${it.notes}` : ''}
                                     </span>
                                 </div>
                                 <div className="inv-row-nums">
                                     <div className="inv-row-qty">
-                                        <strong>{formatNumber(displayQty(it))}</strong>
+                                        <strong>{formatQty(displayQty(it))}</strong>
                                         <span>{UNIT_LABELS[it.unit] || it.unit}</span>
                                     </div>
                                     <div className="inv-row-value">
@@ -502,6 +581,49 @@ export function Inventory() {
                             </div>
                         );
                     })}
+
+                    {filteredVirtual.length > 0 && (
+                        <>
+                            <div className="inv-virtual-head">
+                                <span>خامات معرّفة لسه مافيهاش مخزون ({filteredVirtual.length})</span>
+                                <small>دوس على الخامة وأضف كميتها وسعرها</small>
+                            </div>
+                            {filteredVirtual.map((v) => (
+                                <div
+                                    key={v.id}
+                                    className="inv-row inv-row-virtual"
+                                    onClick={() => { if (canManage) openAddFromMaterial(v); }}
+                                    role={canManage ? 'button' : undefined}
+                                    tabIndex={canManage ? 0 : undefined}
+                                    onKeyDown={(e) => { if (canManage && e.key === 'Enter') openAddFromMaterial(v); }}
+                                    title={canManage ? 'أضف كمية الخامة دي للمخزون' : ''}
+                                >
+                                    <div className="inv-row-info">
+                                        <strong className="inv-row-name">
+                                            {v.name}
+                                            <span className="inv-empty-badge">لسه فاضي</span>
+                                        </strong>
+                                        <span className="inv-row-meta">
+                                            خامة معرّفة في الحاسبة ({typeUnitLabel(v._type.unit)} بسعر {v._type.price} ج.م) — مفيش كمية في المخزون لسه
+                                        </span>
+                                    </div>
+                                    <div className="inv-row-nums">
+                                        <div className="inv-row-qty">
+                                            <strong>0</strong>
+                                            <span>{UNIT_LABELS[v.unit] || v.unit}</span>
+                                        </div>
+                                    </div>
+                                    {canManage && (
+                                        <div className="inv-row-actions" onClick={(e) => e.stopPropagation()}>
+                                            <button className="inv-btn-fill" onClick={() => openAddFromMaterial(v)}>
+                                                <Plus size={15} /> أضيف الكمية
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                        </>
+                    )}
                 </div>
             )}
 
@@ -514,6 +636,20 @@ export function Inventory() {
                             <button className="inv-modal-close" onClick={() => setItemDialog(null)}><X size={18} /></button>
                         </div>
                         <div className="inv-form">
+                            {linkReady && (glassTypes || []).length > 0 && (
+                                <label className="inv-field">
+                                    <span>الصنف من الخامات المعرّفة</span>
+                                    <select value={form.glass_type_id} onChange={(e) => handleTypePick(e.target.value)}>
+                                        <option value="">صنف جديد (اكتب اسمه تحت)</option>
+                                        {(glassTypes || []).map((t) => (
+                                            <option key={t.id} value={t.id}>
+                                                {t.name} ({t.price} ج.م / {typeUnitLabel(t.unit)})
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <small className="inv-field-hint">اختار الخامة فيتكتب اسمها ووحدتها لوحدها، وأي بند فاتورة بنفس الخامة هيتخصم من المخزون تلقائيًا وقت الحفظ.</small>
+                                </label>
+                            )}
                             <label className="inv-field">
                                 <span>اسم الصنف</span>
                                 <input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="مثال: خامة أساسية / قماش / منتج" />
@@ -549,23 +685,6 @@ export function Inventory() {
                                     <small className="inv-field-hint">لو كتبت المقاس، الفواتير بتخصم بالمساحة وتتحول لعدد خامات.</small>
                                 </div>
                             )}
-                            {linkReady && (
-                                <label className="inv-field">
-                                    <span>الصنف المرتبط في الفاتورة (اختياري)</span>
-                                    <select
-                                        value={form.glass_type_id}
-                                        onChange={(e) => { setCostManual(false); patchForm({ glass_type_id: e.target.value }); }}
-                                    >
-                                        <option value="">بدون ربط</option>
-                                        {(glassTypes || []).map((t) => (
-                                            <option key={t.id} value={t.id}>
-                                                {t.name} ({t.price} ج.م / {typeUnitLabel(t.unit)})
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <small className="inv-field-hint">أي بند في فاتورة بنفس الصنف هيتخصم من المخزون تلقائيًا وقت الحفظ.</small>
-                                </label>
-                            )}
                             {!linkReady && (
                                 <p className="inv-field-hint">
                                     لتفعيل ربط المخزون بالفواتير، شغّل ملف الـ SQL المرفق (بيضيف أعمدة فاضية بس، من غير أي تغيير في البيانات).
@@ -584,7 +703,6 @@ export function Inventory() {
                             <label className="inv-field">
                                 <span>سعر التكلفة (ج.م)</span>
                                 <input type="number" min="0" step="any" value={form.cost_price} onChange={(e) => { setCostManual(true); setForm({ ...form, cost_price: e.target.value }); }} />
-                                {linkReady && form.glass_type_id && !costManual && <small className="inv-field-hint">اتحسب تلقائي من سعر الصنف المرتبط ومقاس الخامة. تقدر تعدله.</small>}
                             </label>
                             <label className="inv-field">
                                 <span>ملاحظات (اختياري)</span>

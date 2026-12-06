@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Printer, MessageCircle, X, Loader2 } from 'lucide-react';
 import { shareInvoicePdf } from '../../utils/pdfShare';
+import { toastError } from '../Toast/toast';
+import { errorText } from '../../utils/errorText';
 import './PrintSheetModal.css';
 
 const unitLabel = (unit) => {
@@ -146,7 +148,7 @@ export function PrintSheetModal({
             });
         } catch (err) {
             console.error('Share PDF error:', err);
-            alert('حدث خطأ أثناء مشاركة الفاتورة PDF: ' + err.message);
+            toastError('ملف الـPDF ماطلعش: ' + errorText(err));
         } finally {
             if (wrapper.parentNode) document.body.removeChild(wrapper);
             setIsSharingPdf(false);

@@ -7,6 +7,8 @@ import {
 import { useGlassStore } from '../../hooks/useGlassStore';
 import { PrintSheetModal } from '../PrintSheet/PrintSheetModal';
 import { shareInvoicePdf } from '../../utils/pdfShare';
+import { toastError, toastInfo } from '../Toast/toast';
+import { errorText } from '../../utils/errorText';
 import { hueForSerial } from '../../utils/tint';
 import '../../utils/tint.css';
 import './History.css';
@@ -91,7 +93,7 @@ function MultiPrintModal({ orders, onClose, printSettings }) {
             });
         } catch (err) {
             console.error('Multi share PDF error:', err);
-            alert('حدث خطأ أثناء مشاركة الفواتير PDF: ' + err.message);
+            toastError('ملف الـPDF ماطلعش: ' + errorText(err));
         } finally {
             if (wrapper.parentNode) document.body.removeChild(wrapper);
             setIsSharingPdf(false);
@@ -384,7 +386,7 @@ export function History({ onViewChange }) {
     const handleSendWhatsApp = (order) => {
         const rawPhone = order.customer_phone || order.phoneNumber;
         const phone = formatPhone(rawPhone);
-        if (!phone) { alert('لا يوجد رقم هاتف محفوظ لهذا الطلب'); return; }
+        if (!phone) { toastInfo('الطلب ده مافيهوش رقم هاتف محفوظ'); return; }
         window.open(`https://wa.me/${phone}?text=${encodeURIComponent(buildWhatsAppMessage(order))}`, '_blank');
     };
 
@@ -423,13 +425,13 @@ export function History({ onViewChange }) {
 
     const handleMultiPrint = (ordersList) => {
         const toPrint = ordersList.filter(o => selectedOrderIds.has(o.id));
-        if (toPrint.length === 0) { alert('اختار فاتورة واحدة على الأقل'); return; }
+        if (toPrint.length === 0) { toastInfo('اختار فاتورة واحدة على الأقل الأول'); return; }
         setMultiPrintOrders(toPrint);
     };
 
     const handleMultiWhatsApp = (ordersList, fallbackPhone) => {
         const selected = ordersList.filter(o => selectedOrderIds.has(o.id));
-        if (selected.length === 0) { alert('اختار فاتورة واحدة على الأقل'); return; }
+        if (selected.length === 0) { toastInfo('اختار فاتورة واحدة على الأقل الأول'); return; }
         if (selected.length === 1) {
             handleSendWhatsApp(selected[0]);
             return;

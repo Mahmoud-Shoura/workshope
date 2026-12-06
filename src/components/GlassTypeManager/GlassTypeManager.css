@@ -307,3 +307,14 @@
         grid-template-columns: 1fr;
     }
 }
+
+.inventory-hint {
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(22, 163, 74, 0.08);
+    border: 1px solid rgba(22, 163, 74, 0.25);
+    color: var(--text-color, #1f2937);
+    font-size: 13.5px;
+    line-height: 1.6;
+}

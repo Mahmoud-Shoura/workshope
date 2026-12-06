@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import { syncOrderInventory } from '../utils/inventoryLink';
+import { toastError } from '../components/Toast/toast';
+import { errorText } from '../utils/errorText';
 
 export const generateSerialNumber = (orders = []) => {
     let maxNum = 1000;
@@ -449,7 +451,7 @@ function useGlassStoreInternal() {
 
         if (error) {
             console.error('saveOrder error:', error);
-            alert('حدث خطأ أثناء حفظ الفاتورة: ' + error.message);
+            toastError('الفاتورة ماتحفظتش: ' + errorText(error));
             return null;
         }
 
@@ -573,7 +575,7 @@ function useGlassStoreInternal() {
 
         if (error) {
             console.error('markOrderPaid error:', error);
-            alert('فشل تسجيل الاستلام: ' + error.message);
+            toastError('تسجيل الاستلام ماحصلش: ' + errorText(error));
             return;
         }
 
@@ -653,7 +655,7 @@ function useGlassStoreInternal() {
             return merged;
         } else {
             console.error('updateOrder error:', error);
-            alert('حدث خطأ أثناء تحديث الفاتورة: ' + error.message);
+            toastError('التعديل ماتحفظش: ' + errorText(error));
             return null;
         }
     };

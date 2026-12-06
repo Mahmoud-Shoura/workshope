@@ -420,6 +420,16 @@
     font-weight: 500;
 }
 
+/* سطر لسه بيتكتب: من غير أحمر ولا رسالة خطأ */
+.preview-row-pending {
+    background-color: transparent;
+}
+
+.pending-text {
+    color: var(--muted-text, #9ca3af);
+    font-weight: 500;
+}
+
 .calculator-group-footer {
     background-color: var(--table-header-bg);
     border-top: 1px solid var(--border-color);
