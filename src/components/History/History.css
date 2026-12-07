@@ -1265,6 +1265,14 @@
     margin: 0;
 }
 
+.multi-print-page .ps-site {
+    margin-top: 6px;
+    font-size: 10px;
+    color: #9ca3af;
+    letter-spacing: 0.2px;
+    direction: ltr;
+}
+
 /* ── Shared button styles (reused from PrintSheet) ── */
 .ps-btn {
     display: inline-flex;

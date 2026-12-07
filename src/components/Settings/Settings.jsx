@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Save, Printer, Sliders, FileText, Users, CreditCard, Check, X, Plus } from 'lucide-react';
+import { Save, Printer, Sliders, FileText, Users, CreditCard, Check, X, Plus, PieChart } from 'lucide-react';
 import { useGlassStore } from '../../hooks/useGlassStore';
+import { PERIOD_KINDS, getStoredPeriod, loadSummaryPeriod, saveSummaryPeriod } from '../../utils/summary';
 import './Settings.css';
 
 // خطط الاشتراك: المدة بالأيام + ربط المبلغ بالخطة (نفس منطق الـ webhook)
@@ -76,6 +77,23 @@ export function Settings() {
         }
     }, [printSettings]);
     
+    // اختيار فترة الملخص (أسبوعي/شهري) — بيتحفظ في قاعدة البيانات، ولو الجدول لسه مش موجود على الجهاز
+    const [summaryKind, setSummaryKind] = useState(() => getStoredPeriod(activeWorkshop?.id));
+    const [summaryNote, setSummaryNote] = useState('');
+
+    useEffect(() => {
+        let alive = true;
+        loadSummaryPeriod(activeWorkshop?.id).then((k) => { if (alive && k) setSummaryKind(k); });
+        return () => { alive = false; };
+    }, [activeWorkshop?.id]);
+
+    const chooseSummaryPeriod = async (next) => {
+        if (next === summaryKind) return;
+        setSummaryKind(next);
+        const res = await saveSummaryPeriod(activeWorkshop?.id, next);
+        setSummaryNote(res.ok ? '' : 'الاختيار محفوظ على الجهاز ده. شغّل ملف الـSQL المرفق عشان يتحفظ لكل الأجهزة.');
+    };
+
     const [savedSuccessfully, setSavedSuccessfully] = useState(false);
     const [showCreateWorkshop, setShowCreateWorkshop] = useState(!activeWorkshop);
     const [newWorkshopName, setNewWorkshopName] = useState('');
@@ -93,19 +111,53 @@ export function Settings() {
     const [inviteSuccess, setInviteSuccess] = useState(false);
     const [teamActionError, setTeamActionError] = useState('');
     const [workshopSubs, setWorkshopSubs] = useState([]);
+    const [subsLoading, setSubsLoading] = useState(true);
 
     useEffect(() => {
         // تحميل اشتراكات الأنشطة لكل الأدوار (مش للمالك بس)
         const t = setTimeout(() => {
             getMyWorkshopsWithSubscriptions().then((res) => {
                 if (!res.error) setWorkshopSubs(res.list);
-            });
+                setSubsLoading(false);
+            }).catch(() => setSubsLoading(false));
         }, 0);
         return () => clearTimeout(t);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const isOwner = userRole === 'owner';
+
+    // حد الموظفين حسب الخطة: الأسبوعية 2، والباقي غير محدود
+    // الحد بيتطبق على الدعوات الجديدة بس — أي عضو موجود بيفضل شغال زي ما هو
+    const PLAN_MEMBER_LIMIT = { weekly: 2 };
+    const activeSub = workshopSubs.find((w) => w.workshop_id === activeWorkshop?.id)?.subscription || null;
+    const activePlanId = activeSub?.plan_id || null;
+    const memberLimit = Object.prototype.hasOwnProperty.call(PLAN_MEMBER_LIMIT, activePlanId)
+        ? PLAN_MEMBER_LIMIT[activePlanId]
+        : null;
+    const employeesCount = (members || []).filter((m) => m.role !== 'owner').length;
+    const pendingInvitesCount = (invitations || []).length;
+    const memberLimitInfo = (() => {
+        if (memberLimit === null) return { atLimit: false, note: '' };
+        const planName = PLAN_AR[activePlanId] || '';
+        if (employeesCount > memberLimit) {
+            return {
+                atLimit: true,
+                note: `عندك ${employeesCount} موظفين على خطة ${planName} بتسمح بـ ${memberLimit} — كلهم شغالين عادي، بس مش هتقدر تضيف جديد غير لو رقّيت للخطة الشهرية (موظفين غير محدودين).`,
+            };
+        }
+        const used = employeesCount + pendingInvitesCount;
+        if (used >= memberLimit) {
+            return {
+                atLimit: true,
+                note: `خطتك ${planName} بتسمح بـ ${memberLimit} موظفين، وعندك ${employeesCount}${pendingInvitesCount === 1 ? ' ودعوة معلقة واحدة' : pendingInvitesCount > 1 ? ` و${pendingInvitesCount} دعوات معلقة` : ''}. عشان تضيف موظف كمان ارقّ للخطة الشهرية (موظفين غير محدودين). الفواتير والشغل الحالي مش بيتأثر.`,
+            };
+        }
+        return {
+            atLimit: false,
+            note: `خطتك ${planName} بتسمح بـ ${memberLimit} موظفين، وفاضل ${memberLimit - used}.`,
+        };
+    })();
 
     // Confirm-payment dialog state (plan derived from amount actually paid)
     const [confirmDialogPayment, setConfirmDialogPayment] = useState(null);
@@ -407,6 +459,33 @@ export function Settings() {
                         </div>
                     </div>
 
+                    <div className="settings-card">
+                        <div className="card-header">
+                            <PieChart className="card-icon" size={20} />
+                            <h3>الملخص الدوري</h3>
+                        </div>
+                        <p className="settings-hint-line">
+                            الموقع بيجهزلك ملخص بكل اللي عملته في الفترة، مع نصايح من أرقامك (مخزون قرب يخلص، فلوس عند عميل، فواتير لسه فيها متبقي).
+                        </p>
+                        <div className="summary-period-choice">
+                            {PERIOD_KINDS.map((p) => (
+                                <button
+                                    key={p.id}
+                                    type="button"
+                                    className={`summary-period-opt ${summaryKind === p.id ? 'active' : ''}`}
+                                    onClick={() => chooseSummaryPeriod(p.id)}
+                                    disabled={userRole === 'employee'}
+                                >
+                                    {p.label}
+                                </button>
+                            ))}
+                        </div>
+                        <small className="settings-hint-line">
+                            ملخص {summaryKind === 'monthly' ? 'الشهر' : 'الأسبوع'} بيظهر في «ملخص الفترة» أول ما تبدأ فترة جديدة.
+                            {summaryNote ? ` ${summaryNote}` : ''}
+                        </small>
+                    </div>
+
                     <div className="settings-actions">
                         <button type="submit" className="btn-save-settings" disabled={userRole === 'employee'}>
                             <Save size={18} />
@@ -474,8 +553,17 @@ export function Settings() {
                     <CreditCard className="card-icon" size={20} />
                     <h3>بيانات الاشتراك</h3>
                 </div>
-                {workshopSubs.length === 0 ? (
+                {subsLoading ? (
                     <p className="subs-none">جاري تحميل بيانات الاشتراك...</p>
+                ) : workshopSubs.length === 0 ? (
+                    <div className="subs-empty">
+                        <p className="subs-empty-title">مفيش نشاط مسجل على حسابك لسه، فمفيش اشتراك يظهر هنا.</p>
+                        <p className="settings-hint-line">
+                            {isOwner
+                                ? 'اعمل نشاطك الأول (أو اختار الخطة اللي تحت) وبعدها بيانات الاشتراك وتاريخ الفترة التجريبية هيظهروا هنا.'
+                                : 'كلّم صاحب النشاط يضيفك، وأول ما تنضم ليه بيانات الاشتراك هتظهر هنا.'}
+                        </p>
+                    </div>
                 ) : (
                     <div className="subs-list">
                         {workshopSubs.map((w) => {
@@ -511,7 +599,10 @@ export function Settings() {
                                             </span>
                                         </div>
                                     ) : (
-                                        <p className="subs-none">لا يوجد اشتراك</p>
+                                        <p className="subs-none">
+                                            لا يوجد اشتراك مسجل على النشاط ده لسه.
+                                            {isOwner ? ' اختار خطة وابعت التحويل، وأول ما يتم التأكيد تاريخ البداية والانتهاء هيظهروا هنا.' : ' كلّم صاحب النشاط.'}
+                                        </p>
                                     )}
                                 </div>
                             );
@@ -543,10 +634,15 @@ export function Settings() {
                                     <option value="accountant">محاسب (كامل الصلاحيات المالية)</option>
                                     <option value="employee">عامل (تسجيل مقاسات وطلبات فقط)</option>
                                 </select>
-                                <button type="submit" className="btn-invite">إرسال دعوة</button>
+                                <button type="submit" className="btn-invite" disabled={memberLimitInfo.atLimit}>إرسال دعوة</button>
                             </div>
                             {inviteError && <p className="error-text">⚠️ {inviteError}</p>}
                             {inviteSuccess && <p className="success-text">✔️ تم تسجيل الدعوة! هتتفعل أول ما صاحبها يسجل دخوله.</p>}
+                            {memberLimitInfo.note && (
+                                <p className={`member-limit-note ${memberLimitInfo.atLimit ? 'limit-reached' : ''}`}>
+                                    {memberLimitInfo.note}
+                                </p>
+                            )}
                         </form>
 
                         {invitationsTableMissing ? (
@@ -603,9 +699,13 @@ export function Settings() {
                                     const locked = isSelf || m.role === 'owner';
                                     return (
                                     <div key={m.id} className="team-row">
-                                        <span className="team-row-email" dir="ltr">
-                                            {m.invited_email || m.user_id}
-                                        </span>
+                                        {m.invited_email ? (
+                                            <span className="team-row-email" dir="ltr">{m.invited_email}</span>
+                                        ) : (
+                                            <span className="team-row-email team-row-email-missing">
+                                                {m.user_id ? 'عضو (من غير بريد محفوظ)' : 'دعوة معلقة'}
+                                            </span>
+                                        )}
                                         {locked ? (
                                             <span className="team-row-meta">
                                                 {m.role === 'owner' ? 'المالك' : m.role === 'accountant' ? 'محاسب' : 'عامل'}
@@ -664,7 +764,7 @@ export function Settings() {
                                         {pendingPayments.map(p => (
                                             <tr key={p.id}>
                                                 <td>{p.subscriptions?.workshops?.name}</td>
-                                                <td>{p.amount} EGP</td>
+                                                <td>{p.amount} ج.م</td>
                                                 <td>{p.method === 'instapay' ? 'InstaPay' : 'Vodafone Cash'}</td>
                                                 <td>{p.transaction_ref}</td>
                                                 <td className="actions-cell">

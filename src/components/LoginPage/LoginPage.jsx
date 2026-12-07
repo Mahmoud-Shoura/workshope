@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useGlassStore } from '../../hooks/useGlassStore';
 import './LoginPage.css';
+import { Mail, Lock, Eye, EyeOff, Factory, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { SITE_NAME, SITE_TAGLINE } from '../../utils/site';
 
 export function LoginPage() {
     const { loginUser, registerUser, resetPassword, createWorkshop, currentUser, activeWorkshop, loading: storeLoading } = useGlassStore();
@@ -120,8 +122,8 @@ export function LoginPage() {
                             </defs>
                         </svg>
                     </div>
-                    <h1 className="login-brand-name">إدارة الأعمال</h1>
-                    <p className="login-brand-sub">نظام إدارة الطلبات والحسابات</p>
+                    <h1 className="login-brand-name">{SITE_NAME}</h1>
+                    <p className="login-brand-sub">{SITE_TAGLINE}</p>
                 </div>
 
                 {mode !== 'create_workshop' && mode !== 'forgot' && (
@@ -148,7 +150,7 @@ export function LoginPage() {
                         <div className="login-field">
                             <label>البريد الإلكتروني لحسابك</label>
                             <div className="login-input-wrapper">
-                                <span className="login-input-icon">📧</span>
+                                <span className="login-input-icon"><Mail size={16} aria-hidden="true" /></span>
                                 <input
                                     type="email"
                                     value={email}
@@ -163,7 +165,7 @@ export function LoginPage() {
                         <div className="login-field">
                             <label>اسم نشاطك الجديد</label>
                             <div className="login-input-wrapper">
-                                <span className="login-input-icon">🏭</span>
+                                <span className="login-input-icon"><Factory size={16} aria-hidden="true" /></span>
                                 <input
                                     type="text"
                                     value={workshopName}
@@ -178,7 +180,7 @@ export function LoginPage() {
                             <div className="login-field">
                                 <label>البريد الإلكتروني</label>
                                 <div className="login-input-wrapper">
-                                    <span className="login-input-icon">📧</span>
+                                    <span className="login-input-icon"><Mail size={16} aria-hidden="true" /></span>
                                     <input
                                         type="email"
                                         value={email}
@@ -193,7 +195,7 @@ export function LoginPage() {
                             <div className="login-field">
                                 <label>كلمة المرور</label>
                                 <div className="login-input-wrapper">
-                                    <span className="login-input-icon">🔒</span>
+                                    <span className="login-input-icon"><Lock size={16} aria-hidden="true" /></span>
                                     <input
                                         type={showPassword ? 'text' : 'password'}
                                         value={password}
@@ -207,7 +209,7 @@ export function LoginPage() {
                                         onClick={() => setShowPassword(v => !v)}
                                         tabIndex={-1}
                                     >
-                                        {showPassword ? '🙈' : '👁️'}
+                                        {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
                                     </button>
                                 </div>
                             </div>
@@ -216,7 +218,7 @@ export function LoginPage() {
                                 <div className="login-field">
                                     <label>تأكيد كلمة المرور</label>
                                     <div className="login-input-wrapper">
-                                        <span className="login-input-icon">🔒</span>
+                                        <span className="login-input-icon"><Lock size={16} aria-hidden="true" /></span>
                                         <input
                                             type={showPassword ? 'text' : 'password'}
                                             value={confirmPassword}
@@ -232,13 +234,13 @@ export function LoginPage() {
 
                     {info && (
                         <div className="login-error" style={{ color: '#16a34a' }}>
-                            <span>✅</span> {info}
+                            <CheckCircle2 size={16} aria-hidden="true" /> {info}
                         </div>
                     )}
 
                     {error && (
                         <div className="login-error">
-                            <span>⚠️</span> {error}
+                            <AlertTriangle size={16} aria-hidden="true" /> {error}
                         </div>
                     )}
 

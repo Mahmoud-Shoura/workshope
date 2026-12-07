@@ -7,8 +7,12 @@ import {
 import { useGlassStore } from '../../hooks/useGlassStore';
 import { PrintSheetModal } from '../PrintSheet/PrintSheetModal';
 import { shareInvoicePdf } from '../../utils/pdfShare';
+import { SITE_URL_TEXT } from '../../utils/site';
 import { toastError, toastInfo } from '../Toast/toast';
 import { errorText } from '../../utils/errorText';
+import { SITE_URL } from '../../utils/site';
+import qrSiteUrl from '../../assets/qr-site.png?inline';
+import { serialLabel } from '../../utils/serial';
 import { hueForSerial } from '../../utils/tint';
 import '../../utils/tint.css';
 import './History.css';
@@ -237,6 +241,10 @@ function MultiPrintModal({ orders, onClose, printSettings }) {
                                 {/* Footer */}
                                 <div className="mp-footer">
                                     <p>{printSettings?.footer_note || `نشكركم لتعاملكم معنا — ${workshopName}`}</p>
+                                    <div className="ps-qr">
+                                        <img src={qrSiteUrl} alt="QR" className="ps-qr-img" />
+                                        <p className="ps-site" dir="ltr">{SITE_URL_TEXT}</p>
+                                    </div>
                                 </div>
                             </div>
                         );
@@ -379,7 +387,8 @@ export function History({ onViewChange }) {
         });
         msg += `*المتبقي للاستلام:* ${remaining.toFixed(2)} ج.م\n\n`;
         msg += `_التاريخ: ${new Date(order.date).toLocaleDateString('ar-EG')}_\n`;
-        msg += `_${printSettings?.footer_note || `شكراً لتعاملكم معنا - ${workshopName}`}_`;
+        msg += `_${printSettings?.footer_note || `شكراً لتعاملكم معنا - ${workshopName}`}_\n`;
+        msg += `${SITE_URL}`;
         return msg;
     };
 
@@ -695,7 +704,7 @@ export function History({ onViewChange }) {
                                             }
                                         </td>
                                         <td className="history-date">
-                                            {serial && <div className="history-serial-pill">{serial}</div>}
+                                            {serial && <div className="history-serial-pill">{serialLabel(serial)}</div>}
                                             <div className="date-day">{WEEKDAYS_AR[new Date(order.date).getDay()]}</div>
                                             <div>{new Date(order.date).toLocaleDateString('ar-EG')}</div>
                                             <div className="time-sub">{new Date(order.date).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</div>
@@ -703,7 +712,7 @@ export function History({ onViewChange }) {
                                         <td>
                                             <div className="history-items">
                                                 {order.items?.map((item, idx) => (
-                                                    <div key={idx}>{item.isPiece ? (item.description || 'قطعة') : `${item.length}x${item.width}`} / {item.qty} {item.isAddLinear ? `(+ م.ط)` : ''}</div>
+                                                    <div key={idx}>{item.isPiece ? (item.description || 'قطعة') : <bdi dir="ltr">{`${item.length}×${item.width}`}</bdi>} / {item.qty} {item.isAddLinear ? `(+ م.ط)` : ''}</div>
                                                 ))}
                                             </div>
                                         </td>
@@ -779,7 +788,7 @@ export function History({ onViewChange }) {
                                             }
                                         </button>
                                         <div>
-                                            {serial && <span className="history-card-serial-badge">{serial}</span>}
+                                            {serial && <span className="history-card-serial-badge">{serialLabel(serial)}</span>}
                                             <p className="history-card-date">
                                                 <span className="hc-day">{WEEKDAYS_AR[new Date(order.date).getDay()]}</span>
                                                 <span className="hc-sep"> • </span>

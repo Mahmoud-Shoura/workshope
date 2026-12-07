@@ -162,7 +162,9 @@
 .login-input-icon {
     position: absolute;
     right: 12px;
-    font-size: 1rem;
+    display: flex;
+    align-items: center;
+    color: rgba(148, 163, 184, 0.85);
     pointer-events: none;
     z-index: 1;
 }
@@ -189,10 +191,12 @@
 .login-show-pw {
     position: absolute;
     left: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     background: none;
     border: none;
     cursor: pointer;
-    font-size: 1rem;
     line-height: 1;
     padding: 4px;
     color: rgba(255,255,255,0.5);

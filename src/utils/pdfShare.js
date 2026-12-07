@@ -3,6 +3,8 @@
  * using the Web Share API (Level 2 with files support), with seamless fallback.
  */
 
+import { SITE_URL } from './site';
+
 export async function loadHtml2Pdf() {
     if (window.html2pdf) return window.html2pdf;
     return new Promise((resolve, reject) => {
@@ -84,6 +86,29 @@ async function renderElementToPdfBlob(html2pdf, root) {
 
     // أماكن فواصل الصفحات (بالنسبة للعنصر)
     const rootTop = root.getBoundingClientRect().top;
+    const rootRect = root.getBoundingClientRect();
+
+    // سطر رابط الموقع في التذييل: بنقيس مكانه عشان نحط فوقه «رابط قابل للضغط»
+    // (الـ PDF هنا صورة، فاللينك بيتضاف كـ annotation مستطيل فوق الصورة)
+    // بنقيس حدود النص نفسه (مش عرض السطر كله) عشان المستطيل يبقى على الكلمة بالظبط
+    const boxOf = (el) => {
+        let r = null;
+        try {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const rr = range.getBoundingClientRect();
+            if (rr && rr.width > 4 && rr.height > 2) r = rr;
+        } catch (e) { /* ignore */ }
+        if (!r) r = el.getBoundingClientRect();
+        // هامش صغير حوالين النص عشان الحروف اللي فوق وتحت السطر تدخل جوه المستطيل
+        return {
+            top: r.top - rootTop - 1,
+            bottom: r.bottom - rootTop + 2,
+            left: r.left - rootRect.left - 2,
+            right: r.right - rootRect.left + 2,
+        };
+    };
+    const siteBoxes = [...root.querySelectorAll('.ps-site')].map(boxOf).filter(b => b.bottom > b.top);
     const rel = (el) => {
         const r = el.getBoundingClientRect();
         return { top: r.top - rootTop, bottom: r.bottom - rootTop };
@@ -131,6 +156,23 @@ async function renderElementToPdfBlob(html2pdf, root) {
         if (idx > 0) pdf.addPage();
         const hMM = (y1 - y0) / pxPerMM;
         pdf.addImage(part.toDataURL('image/jpeg', 0.95), 'JPEG', MARGIN_MM, MARGIN_MM, contentMM, hMM);
+
+        // رابط الموقع: annotation فوق سطر التذييل في الصفحة اللي السطر وقع فيها
+        if (siteBoxes.length && typeof pdf.link === 'function') {
+            siteBoxes.forEach((box) => {
+                const mid = (box.top + box.bottom) / 2;
+                if (mid < y0 || mid >= y1) return;
+                try {
+                    const x = MARGIN_MM + box.left / pxPerMM;
+                    const y = MARGIN_MM + (box.top - y0) / pxPerMM;
+                    const w = Math.max(8, (box.right - box.left) / pxPerMM);
+                    const h = Math.max(3, (box.bottom - box.top) / pxPerMM);
+                    pdf.link(x, y, w, h, { url: SITE_URL });
+                } catch (linkErr) {
+                    console.warn('[pdfShare] link annotation skipped:', linkErr);
+                }
+            });
+        }
     });
     return pdf.output('blob');
 }

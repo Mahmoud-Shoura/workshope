@@ -3,7 +3,9 @@ import { Plus, Trash, Save, Printer, MessageCircle, FilePlus, Edit2, BookUser } 
 import { useGlassStore, generateSerialNumber } from '../../hooks/useGlassStore';
 import { PrintSheetModal } from '../PrintSheet/PrintSheetModal';
 import { hueAt, hueForSerial, nextColorIdx } from '../../utils/tint';
+import { serialLabel } from '../../utils/serial';
 import { toastSuccess, toastError, toastInfo } from '../Toast/toast';
+import { SITE_URL } from '../../utils/site';
 import '../../utils/tint.css';
 import './Calculator.css';
 
@@ -96,14 +98,24 @@ export function Calculator() {
             const fabLeft = 18;
             const fabRight = 18 + 58;
             const overlaps = rect.bottom > fabTop && rect.top < fabBottom && rect.left < fabRight && rect.right > fabLeft;
-            setFabHidden(overlaps);
+            // كمان لو شريط «ملخص الأسبوع جاهز» ظاهر في نفس المكان، الزرار يستخبى تحته
+            const banner = document.querySelector('.sum-banner');
+            let overlapsBanner = false;
+            if (banner) {
+                const br = banner.getBoundingClientRect();
+                overlapsBanner = br.bottom > fabTop && br.top < fabBottom && br.left < fabRight && br.right > fabLeft;
+            }
+            setFabHidden(overlaps || overlapsBanner);
         };
         checkFabOverlap();
         window.addEventListener('scroll', checkFabOverlap, { passive: true });
         window.addEventListener('resize', checkFabOverlap);
+        // الشريط بيتشال بعد ما يتشاف، فبنعيد الفحص كل شوية عشان الزرار يرجع
+        const fabTimer = setInterval(checkFabOverlap, 1200);
         return () => {
             window.removeEventListener('scroll', checkFabOverlap);
             window.removeEventListener('resize', checkFabOverlap);
+            clearInterval(fabTimer);
         };
     }, []);
 
@@ -810,7 +822,8 @@ export function Calculator() {
         });
         message += `*المتبقي للاستلام:* ${remaining.toFixed(2)} ج.م\n\n`;
         message += `_التاريخ: ${new Date(orderDate).toLocaleDateString('ar-EG')}_\n`;
-        message += `_${printSettings?.footer_note || `شكراً لتعاملكم معنا - ${workshopName}`}_`;
+        message += `_${printSettings?.footer_note || `شكراً لتعاملكم معنا - ${workshopName}`}_\n`;
+        message += `${SITE_URL}`;
 
         return message;
     };
@@ -1070,7 +1083,7 @@ export function Calculator() {
                         title="رقم الفاتورة الحالي"
                     >
                         <span className="serial-tag-label">رقم الفاتورة:</span>
-                        <strong className="serial-tag-value">{invoiceSerial || '#INV-1001'}</strong>
+                        <strong className="serial-tag-value">{serialLabel(invoiceSerial || '#INV-1001')}</strong>
                     </div>
                 </div>
 
@@ -1366,6 +1379,7 @@ export function Calculator() {
                                                 onChange={(e) => updateGroup(group.id, 'inputText', e.target.value)}
                                                 placeholder="مثال للتنسيق:&#10;120*80*2 (طول*عرض*عدد)&#10;100*90*1&#10;150x60 (يفترض العدد 1)"
                                                 className="group-textarea"
+                                                dir="ltr"
                                                 rows={5}
                                             />
                                             <span className="group-input-hint">

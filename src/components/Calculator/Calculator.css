@@ -341,6 +341,9 @@
 }
 
 .group-textarea {
+    /* الأرقام والنجوم تفضل بترتيبها الطبيعي 120*80*2 */
+    direction: ltr;
+    text-align: right;
     flex: 1;
     width: 100%;
     padding: 10px 12px;
@@ -1163,7 +1166,8 @@
 
 @media (max-width: 768px) {
     .calculator-container {
-        padding: 10px;
+        /* مساحة تحت عشان الزرار العائم (+) ما يغطيش الإجماليات والمساحة والسعر */
+        padding: 10px 10px 170px;
         margin-top: 50px;
     }
 

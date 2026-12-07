@@ -335,6 +335,53 @@
     margin: 0;
 }
 
+.ps-site {
+    margin-top: 8px;
+    font-size: 10.5px;
+    color: #9ca3af;
+    letter-spacing: 0.2px;
+    direction: ltr;
+}
+
+.ps-rc .ps-site {
+    margin-top: 4px;
+    font-size: 10px;
+}
+
+/* QR الموقع في التذييل: صغير ومتوسّط، واللينك سطر صغير تحته */
+.ps-qr {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    margin-top: 10px;
+}
+
+.ps-qr .ps-qr-img {
+    width: 62px;
+    height: 62px;
+    display: block;
+}
+
+.ps-qr .ps-site {
+    margin: 0;
+    font-size: 9px;
+    line-height: 1.2;
+}
+
+.ps-qr-rc {
+    margin-top: 8px;
+}
+
+.ps-qr-rc .ps-qr-img {
+    width: 50px;
+    height: 50px;
+}
+
+.ps-qr-rc .ps-site {
+    font-size: 8.5px;
+}
+
 .ps-footer .ps-tax {
     margin-top: 6px;
     font-size: 12px;

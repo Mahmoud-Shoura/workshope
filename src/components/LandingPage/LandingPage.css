@@ -27,8 +27,14 @@
 }
 
 .landing-logo {
-    font-size: 2rem;
-    filter: drop-shadow(0 0 10px rgba(6, 182, 212, 0.5));
+    display: flex;
+    align-items: center;
+    filter: drop-shadow(0 0 10px rgba(6, 182, 212, 0.35));
+}
+
+.landing-logo svg {
+    display: block;
+    border-radius: 10px;
 }
 
 .landing-brand {
@@ -58,10 +64,10 @@
 
 .landing-hero {
     display: grid;
-    grid-template-columns: 1.2fr 1fr;
-    gap: 4rem;
-    padding: 6rem 5%;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 3.5rem;
     align-items: center;
+    padding: 5rem 5%;
     max-width: 1400px;
     margin: 0 auto;
 }
@@ -71,9 +77,8 @@
         grid-template-columns: 1fr;
         text-align: center;
         padding-top: 3rem;
-    }
-    .landing-hero-visual {
-        justify-content: center;
+        padding-bottom: 3.5rem;
+        gap: 2.5rem;
     }
 }
 
@@ -81,6 +86,8 @@
     display: flex;
     flex-direction: column;
     gap: 1.5rem;
+    width: 100%;
+    max-width: 720px;
 }
 
 .landing-badge {
@@ -177,62 +184,237 @@
     transform: translateY(-2px);
 }
 
+/* ===== Hero demo: small live view of what the app does ===== */
 .landing-hero-visual {
     display: flex;
     justify-content: flex-end;
 }
 
-.glass-card-3d {
-    background: rgba(255, 255, 255, 0.05);
-    backdrop-filter: blur(16px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 24px;
-    padding: 2.5rem;
-    width: 380px;
-    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5),
-                inset 0 1px 0 rgba(255, 255, 255, 0.1);
-    transform: perspective(1000px) rotateY(-15deg) rotateX(10deg);
-    transition: all 0.5s ease;
-    cursor: pointer;
+.hero-demo {
+    position: relative;
+    width: 100%;
+    max-width: 380px;
+    height: 306px;
+    padding: 18px 20px;
+    border-radius: 22px;
+    background: linear-gradient(160deg, rgba(30, 41, 59, 0.96), rgba(15, 23, 42, 0.96));
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    box-shadow: 0 30px 60px -25px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    overflow: hidden;
 }
 
-.glass-card-3d:hover {
-    transform: perspective(1000px) rotateY(0deg) rotateX(0deg) translateY(-10px);
-    box-shadow: 0 35px 60px -10px rgba(6, 182, 212, 0.25),
-                inset 0 1px 0 rgba(255, 255, 255, 0.2);
+.hero-stage {
+    position: absolute;
+    inset: 18px 20px;
+    overflow: hidden;
 }
 
-.glass-card-3d h3 {
-    font-size: 1.4rem;
-    margin-bottom: 1rem;
-    color: #22d3ee;
+/* scenes pan up one after another inside the stage: the outgoing scene and the
+   incoming one always tile the box, so the card is never empty between scenes */
+.hero-scene {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    transform: translateY(100%);
+    --sd: 0s;
+    animation: hdScene 9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    animation-delay: var(--sd);
 }
 
-.glass-card-line {
-    height: 1px;
-    background: linear-gradient(to right, #22d3ee, transparent);
-    margin-bottom: 1.5rem;
+.scene-1 { justify-content: center; }
+
+.scene-2 { --sd: 3s; }
+.scene-3 { --sd: 6s; }
+
+.hero-scene > * {
+    opacity: 0;
+    animation-duration: 9s;
+    animation-timing-function: ease-out;
+    animation-iteration-count: infinite;
+    animation-delay: var(--sd);
 }
 
-.glass-card-3d p {
-    color: #cbd5e1;
-    margin-bottom: 0.75rem;
-    font-size: 1rem;
+/* every row is in phase with its scene (no delay offset, so a scene never
+   restarts its rows while the panel is visible); the cascade comes from each
+   row taking a little longer to reach full opacity than the one above it */
+.hero-scene > *:nth-child(1) { animation-name: hdRow1; }
+.hero-scene > *:nth-child(2) { animation-name: hdRow2; }
+.hero-scene > *:nth-child(3) { animation-name: hdRow3; }
+.hero-scene > *:nth-child(4) { animation-name: hdRow4; }
+.hero-scene > *:nth-child(5) { animation-name: hdRow5; }
+
+.hd-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #e2e8f0;
 }
 
-.glass-card-status {
-    margin-top: 1.5rem;
-    background: rgba(234, 179, 8, 0.15);
-    border: 1px solid rgba(234, 179, 8, 0.3);
-    color: #fef08a;
-    padding: 0.4rem 1rem;
-    border-radius: 9999px;
-    display: inline-block;
+.hd-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #22d3ee;
+    flex: 0 0 auto;
+}
+
+.hd-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 11px;
+    border-radius: 10px;
+    background: rgba(148, 163, 184, 0.09);
+    color: #94a3b8;
     font-size: 0.9rem;
+}
+
+.hd-val {
+    color: #e2e8f0;
     font-weight: 700;
 }
 
-/* Features */
+.hd-rem { color: #fbbf24; }
+
+.hd-total {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 11px;
+    border-radius: 10px;
+    background: rgba(34, 211, 238, 0.10);
+    border: 1px solid rgba(34, 211, 238, 0.25);
+    color: #a5f3fc;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.hd-total strong { font-size: 1rem; color: #ecfeff; }
+
+.hd-money {
+    background: rgba(99, 102, 241, 0.16);
+    border-color: rgba(99, 102, 241, 0.35);
+    color: #c7d2fe;
+}
+
+.hd-money strong { color: #eef2ff; }
+
+.hd-wa {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: rgba(34, 197, 94, 0.14);
+    border: 1px solid rgba(34, 197, 94, 0.35);
+    color: #86efac;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.hd-sheet {
+    position: relative;
+    flex: 1;
+    min-height: 130px;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.55);
+}
+
+.hd-piece {
+    position: absolute;
+    border-radius: 4px;
+    background: rgba(34, 211, 238, 0.22);
+    border: 1px solid rgba(34, 211, 238, 0.55);
+}
+
+.hd-piece.p1 { inset-inline-start: 7%; top: 8%; width: 40%; height: 38%; }
+.hd-piece.p2 { inset-inline-start: 7%; top: 54%; width: 26%; height: 34%; }
+
+.hd-offcut {
+    position: absolute;
+    inset-inline-end: 7%;
+    top: 8%;
+    width: 40%;
+    height: 84%;
+    border-radius: 4px;
+    background: rgba(34, 197, 94, 0.18);
+    border: 1px solid rgba(34, 197, 94, 0.55);
+    color: #86efac;
+    font-size: 0.72rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.hd-stock { margin-top: auto; }
+
+/* 9s loop, 3s per scene: 0.45s pan in, 2.55s hold, 0.45s pan out. The next
+   scene starts its pan exactly when this one leaves, so the box is always
+   covered by one scene or the other. */
+@keyframes hdScene {
+    0%     { transform: translateY(100%); }
+    5%     { transform: translateY(0); }
+    33.3%  { transform: translateY(0); }
+    38.3%  { transform: translateY(-100%); }
+    100%   { transform: translateY(-100%); }
+}
+
+@keyframes hdRow1 {
+    0% { opacity: 0; transform: translateY(6px); }
+    1.8%, 100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes hdRow2 {
+    0% { opacity: 0; transform: translateY(6px); }
+    3.1%, 100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes hdRow3 {
+    0% { opacity: 0; transform: translateY(6px); }
+    4.4%, 100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes hdRow4 {
+    0% { opacity: 0; transform: translateY(6px); }
+    5.7%, 100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes hdRow5 {
+    0% { opacity: 0; transform: translateY(6px); }
+    7%, 100% { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 968px) {
+    .landing-hero-visual {
+        justify-content: center;
+        width: 100%;
+    }
+    .hero-demo {
+        max-width: 360px;
+        height: 290px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hero-scene,
+    .hero-scene > * {
+        animation: none !important;
+        transform: none !important;
+    }
+    .hero-scene { display: none; }
+    .hero-scene.scene-2 { display: flex; }
+    .hero-scene > * { opacity: 1 !important; }
+}
+
 .landing-features {
     padding: 6rem 5%;
     max-width: 1400px;
@@ -271,8 +453,10 @@
 }
 
 .feature-icon {
-    font-size: 2.5rem;
     margin-bottom: 1.5rem;
+    display: flex;
+    justify-content: flex-start;
+    color: #22d3ee;
 }
 
 .feature-card h3 {
@@ -398,6 +582,18 @@
     color: #cbd5e1;
     font-size: 0.95rem;
     text-align: right;
+    position: relative;
+    padding-inline-start: 1.7rem;
+}
+
+.plan-features li::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    top: 0.3em;
+    width: 0.95rem;
+    height: 0.95rem;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2322d3ee' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") no-repeat center / contain;
 }
 
 .plan-btn {
@@ -447,4 +643,20 @@
     text-align: center;
     color: #64748b;
     font-size: 0.95rem;
+}
+
+.landing-footer-site {
+    margin-top: 0.5rem;
+    font-size: 0.85rem;
+    letter-spacing: 0.02em;
+}
+
+.landing-footer-site a {
+    color: #94a3b8;
+    text-decoration: none;
+}
+
+.landing-footer-site a:hover {
+    color: #22d3ee;
+    text-decoration: underline;
 }

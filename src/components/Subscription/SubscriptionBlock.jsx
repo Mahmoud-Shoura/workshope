@@ -85,11 +85,11 @@ export function SubscriptionBlock() {
                             <span className="stat-label">إجمالي الطلبات</span>
                         </div>
                         <div className="stat-item">
-                            <span className="stat-val">{totalValue} EGP</span>
+                            <span className="stat-val">{totalValue} ج.م</span>
                             <span className="stat-label">قيمة المبيعات المسجلة</span>
                         </div>
                         <div className="stat-item">
-                            <span className="stat-val">{totalDeposits} EGP</span>
+                            <span className="stat-val">{totalDeposits} ج.م</span>
                             <span className="stat-label">العربين المستلمة</span>
                         </div>
                     </div>
@@ -102,18 +102,18 @@ export function SubscriptionBlock() {
                         <div className="sub-plans-list">
                             <div className="sub-plan-item" onClick={() => setSelectedPlan('weekly')}>
                                 <h4>أسبوعية</h4>
-                                <p className="sub-plan-price">500 EGP</p>
+                                <p className="sub-plan-price">500 ج.م</p>
                                 <span className="choose-btn">اختر الخطة</span>
                             </div>
                             <div className="sub-plan-item best-value" onClick={() => setSelectedPlan('monthly')}>
                                 <span className="best-tag">الأكثر طلباً</span>
                                 <h4>شهرية</h4>
-                                <p className="sub-plan-price">1000 EGP</p>
+                                <p className="sub-plan-price">1000 ج.م</p>
                                 <span className="choose-btn">اختر الخطة</span>
                             </div>
                             <div className="sub-plan-item" onClick={() => setSelectedPlan('yearly')}>
                                 <h4>سنوية</h4>
-                                <p className="sub-plan-price">9500 EGP</p>
+                                <p className="sub-plan-price">9500 ج.م</p>
                                 <span className="choose-btn">اختر الخطة</span>
                             </div>
                         </div>
@@ -124,7 +124,7 @@ export function SubscriptionBlock() {
                     <form className="payment-form" onSubmit={handlePaymentSubmit}>
                         <div className="form-header">
                             <button type="button" className="back-btn" onClick={() => { setSelectedPlan(null); setPaymentMethod(null); }}>← تغيير الخطة</button>
-                            <h3>الخطة المحددة: <span className="plan-name">{PLANS[selectedPlan].name} ({PLANS[selectedPlan].price} EGP)</span></h3>
+                            <h3>الخطة المحددة: <span className="plan-name">{PLANS[selectedPlan].name} ({PLANS[selectedPlan].price} ج.م)</span></h3>
                         </div>
 
                         <div className="payment-methods">

@@ -9,6 +9,8 @@ import { TodoLog } from './components/TodoLog/TodoLog';
 import { DebtBook } from './components/DebtBook/DebtBook';
 import { CuttingOptimizer } from './components/CuttingOptimizer/CuttingOptimizer';
 import { Inventory } from './components/Inventory/Inventory';
+import { PeriodSummary } from './components/Summary/PeriodSummary';
+import { SummaryBanner } from './components/Summary/SummaryBanner';
 import { ThemeProvider } from './components/ThemeProvider/ThemeProvider';
 import { LoginPage } from './components/LoginPage/LoginPage';
 import { LandingPage } from './components/LandingPage/LandingPage';
@@ -31,7 +33,7 @@ function AppContent() {
     }
   }, [currentUser]);
 
-  const VALID_VIEWS = ['dashboard', 'calculator', 'cutting', 'inventory', 'stock', 'history', 'debts', 'todos', 'settings'];
+  const VALID_VIEWS = ['dashboard', 'summary', 'calculator', 'cutting', 'inventory', 'stock', 'history', 'debts', 'todos', 'settings'];
 
   const getInitialView = () => {
     const hash = window.location.hash.replace('#', '');
@@ -131,8 +133,10 @@ function AppContent() {
           </button>
         </div>
       )}
+    <SummaryBanner onOpen={() => handleViewChange('summary')} />
     <Layout currentView={currentView} onViewChange={handleViewChange}>
       {currentView === 'dashboard' && <Dashboard onViewChange={handleViewChange} />}
+      {currentView === 'summary' && <PeriodSummary onViewChange={handleViewChange} />}
       {currentView === 'calculator' && <Calculator />}
       {currentView === 'inventory' && <GlassTypeManager />}
       {currentView === 'stock' && <Inventory />}

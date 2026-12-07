@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Printer, MessageCircle, X, Loader2 } from 'lucide-react';
 import { shareInvoicePdf } from '../../utils/pdfShare';
+import { SITE_URL_TEXT } from '../../utils/site';
+import qrSiteUrl from '../../assets/qr-site.png?inline';
+import { serialLabel } from '../../utils/serial';
 import { toastError } from '../Toast/toast';
 import { errorText } from '../../utils/errorText';
 import './PrintSheetModal.css';
@@ -163,7 +166,7 @@ export function PrintSheetModal({
                 <div className="ps-header no-print">
                     <div className="ps-header-left">
                         <span className="ps-title">معاينة الفاتورة</span>
-                        <span className="ps-serial-badge">{serialNumber}</span>
+                        <span className="ps-serial-badge">{serialLabel(serialNumber)}</span>
                         <div className="ps-view-tabs">
                             <button type="button" className={view === 'invoice' ? 'active' : ''} onClick={() => setView('invoice')}>فاتورة كاملة</button>
                             <button type="button" className={view === 'receipt' ? 'active' : ''} onClick={() => setView('receipt')}>ريسيد</button>
@@ -216,7 +219,7 @@ export function PrintSheetModal({
                             </div>
                             <div className="ps-cl-item">
                                 <span className="ps-lbl">فاتورة رقم</span>
-                                <strong>{serialNumber}</strong>
+                                <strong><bdi dir="ltr">{serialNumber}</bdi></strong>
                             </div>
                             <div className="ps-cl-item">
                                 <span className="ps-lbl">تليفون العميل</span>
@@ -372,6 +375,10 @@ export function PrintSheetModal({
                             {printSettings?.tax_number && (
                                 <p className="ps-tax"><span className="ps-lbl">الرقم الضريبي</span> <bdi dir="ltr">{printSettings.tax_number}</bdi></p>
                             )}
+                            <div className="ps-qr">
+                                <img src={qrSiteUrl} alt="QR" className="ps-qr-img" />
+                                <p className="ps-site" dir="ltr">{SITE_URL_TEXT}</p>
+                            </div>
                         </div>
 
                     </div>
@@ -390,7 +397,7 @@ export function PrintSheetModal({
 
                         <div className="ps-rc-sep" />
 
-                        <div className="ps-rc-row"><span className="ps-lbl">فاتورة رقم</span><strong>{serialNumber}</strong></div>
+                        <div className="ps-rc-row"><span className="ps-lbl">فاتورة رقم</span><strong><bdi dir="ltr">{serialNumber}</bdi></strong></div>
                         <div className="ps-rc-row"><span className="ps-lbl">التاريخ</span><span><strong>{dayName}</strong> <bdi dir="ltr">{formattedDate}</bdi></span></div>
                         <div className="ps-rc-row"><span className="ps-lbl">العميل</span><strong>{customerName || 'عميل نقدي'}</strong></div>
 
@@ -443,6 +450,10 @@ export function PrintSheetModal({
                                 <span className="ps-lbl">الرقم الضريبي</span> <bdi dir="ltr">{printSettings.tax_number}</bdi>
                             </div>
                         )}
+                        <div className="ps-rc-center ps-qr ps-qr-rc">
+                            <img src={qrSiteUrl} alt="QR" className="ps-qr-img" />
+                            <div className="ps-rc-sub ps-site" dir="ltr">{SITE_URL_TEXT}</div>
+                        </div>
                     </div>
                 )}
 

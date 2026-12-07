@@ -1,11 +1,12 @@
 import React from 'react';
-import { LayoutDashboard, Calculator, Menu, History, Moon, Sun, LogOut, Settings, BarChart3, CheckSquare, Wallet, Scissors, Package, ChevronDown, Check, MoreHorizontal } from 'lucide-react';
+import { LayoutDashboard, Calculator, Menu, History, Moon, Sun, LogOut, Settings, BarChart3, CheckSquare, Wallet, Scissors, Package, ChevronDown, Check, MoreHorizontal, PieChart } from 'lucide-react';
 import { useTheme } from '../ThemeProvider/ThemeProvider';
 import { useGlassStore } from '../../hooks/useGlassStore';
+import { newSummaryInfo } from '../../utils/summary';
 import './Layout.css';
 
 // Declare NavItem as a static helper component outside of Layout to comply with react-hooks/static-components
-function NavItem({ view, icon: Icon, label, currentView, onViewChange, setSidebarOpen }) {
+function NavItem({ view, icon: Icon, label, currentView, onViewChange, setSidebarOpen, badge }) {
     return (
         <button
             onClick={() => {
@@ -16,6 +17,7 @@ function NavItem({ view, icon: Icon, label, currentView, onViewChange, setSideba
         >
             <Icon size={20} />
             {label}
+            {badge ? <span className="layout-nav-dot" aria-label="جديد" /> : null}
         </button>
     );
 }
@@ -23,11 +25,24 @@ function NavItem({ view, icon: Icon, label, currentView, onViewChange, setSideba
 export function Layout({ children, currentView, onViewChange }) {
     const [isSidebarOpen, setSidebarOpen] = React.useState(false);
     const { theme, toggleTheme } = useTheme();
-    const { printSettings, logoutUser, userRole, activeWorkshop, userWorkshops, switchWorkshop } = useGlassStore();
+    const { printSettings, logoutUser, userRole, activeWorkshop, userWorkshops, switchWorkshop, orders = [] } = useGlassStore();
     const [exitConfirmCount, setExitConfirmCount] = React.useState(0);
     const [showExitToast, setShowExitToast] = React.useState(false);
     const [switcherOpen, setSwitcherOpen] = React.useState(false);
     const [switching, setSwitching] = React.useState(false);
+
+    // بادچ «ملخص جديد» على زرار الملخص
+    const [hasNewSummary, setHasNewSummary] = React.useState(false);
+    React.useEffect(() => {
+        const refresh = () => setHasNewSummary(!!newSummaryInfo(activeWorkshop?.id, orders));
+        refresh();
+        window.addEventListener('summary-seen', refresh);
+        window.addEventListener('hashchange', refresh);
+        return () => {
+            window.removeEventListener('summary-seen', refresh);
+            window.removeEventListener('hashchange', refresh);
+        };
+    }, [activeWorkshop?.id, orders]);
 
     const ROLE_AR = { owner: 'مالك', accountant: 'محاسب', employee: 'عامل' };
     const hasMultipleWorkshops = (userWorkshops || []).length > 1;
@@ -117,6 +132,15 @@ export function Layout({ children, currentView, onViewChange }) {
                         currentView={currentView}
                         onViewChange={onViewChange}
                         setSidebarOpen={setSidebarOpen}
+                    />
+                    <NavItem
+                        view="summary"
+                        icon={PieChart}
+                        label="ملخص الفترة"
+                        currentView={currentView}
+                        onViewChange={onViewChange}
+                        setSidebarOpen={setSidebarOpen}
+                        badge={hasNewSummary}
                     />
                     <NavItem
                         view="calculator"
@@ -257,7 +281,7 @@ export function Layout({ children, currentView, onViewChange }) {
                 ))}
                 <button
                     onClick={() => setSidebarOpen(true)}
-                    className={`layout-bottom-item ${['inventory', 'stock', 'debts', 'todos', 'settings'].includes(currentView) ? 'active' : ''}`}
+                    className={`layout-bottom-item ${['inventory', 'stock', 'debts', 'todos', 'settings', 'summary'].includes(currentView) ? 'active' : ''}`}
                 >
                     <MoreHorizontal size={22} />
                     <span>المزيد</span>

@@ -269,7 +269,7 @@ export function Dashboard({ onViewChange }) {
                         <div className="dash-card-title">
                             <CheckSquare size={18} className="title-icon-green" />
                             <div>
-                                <h3>مهام اليوم (To-Do)</h3>
+                                <h3>مهام اليوم</h3>
                                 <span className="todo-date-sub">{formatTodoDateKey(todayKey)}</span>
                             </div>
                         </div>

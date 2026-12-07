@@ -831,6 +831,9 @@ function useGlassStoreInternal() {
         }
     };
 
+    // حد الموظفين لكل خطة (اللي مش موجود = غير محدود)
+    const PLAN_MEMBER_LIMIT = { weekly: 2 };
+
     // User management (Owner role only)
     const getWorkshopMembers = async () => {
         if (!activeWorkshop) return [];
@@ -845,6 +848,25 @@ function useGlassStoreInternal() {
     const inviteMember = async (invitedEmail, role) => {
         if (!activeWorkshop || userRole !== 'owner') return { success: false, error: 'غير مصرح لك' };
         try {
+            // حد الموظفين: الخطة الأسبوعية 2، والباقي غير محدود.
+            // بيتطبق على الدعوات الجديدة بس — أي عضو موجود بيفضل شغال زي ما هو.
+            const planId = subscription?.plan_id || null;
+            if (Object.prototype.hasOwnProperty.call(PLAN_MEMBER_LIMIT, planId)) {
+                const limit = PLAN_MEMBER_LIMIT[planId];
+                const [memRes, invRes] = await Promise.all([
+                    supabase.from('workshop_members').select('id, role').eq('workshop_id', activeWorkshop.id),
+                    supabase.from('workshop_invitations').select('id').eq('workshop_id', activeWorkshop.id).eq('status', 'pending'),
+                ]);
+                const employees = (memRes.data || []).filter((m) => m.role !== 'owner').length;
+                const pending = (invRes.data || []).length;
+                if (employees + pending >= limit) {
+                    return {
+                        success: false,
+                        limitReached: true,
+                        error: `خطتك الأسبوعية بتسمح بـ ${limit} موظفين، وعندك ${employees} بالفعل${pending ? ` و${pending} دعوة معلقة` : ''}. عشان تضيف موظف كمان ارقّ للخطة الشهرية (موظفين غير محدودين). الفواتير والشغل الحالي مش بيتأثر.`,
+                    };
+                }
+            }
             // الدعوة بتتسجل في جدول workshop_invitations، والمدعو بينضم فعلياً
             // أول ما يسجل دخوله عن طريق الدالة accept_my_invitations()
             const { error } = await supabase

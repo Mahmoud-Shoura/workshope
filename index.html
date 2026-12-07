@@ -1,19 +1,104 @@
 <!doctype html>
-<html lang="en">
+<html lang="ar" dir="rtl">
 
 <head>
   <meta charset="UTF-8" />
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <link rel="icon" type="image/svg+xml" href="/vite.svg" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- اسم الموقع: إدارة. لو اتغير، غيّره هنا وفي src/utils/site.js — نفس الاسم بالحرف -->
+  <title>إدارة | نظام إدارة الشركات والمؤسسات</title>
+  <meta name="description" content="نظام إدارة الشركات والمؤسسات: فواتير على واتساب، تقطيع خامات، مخزون، عربون ومتبقي، وتقارير أرباح للورش والمحلات والمصانع. جرّب مجاناً 7 أيام." />
+
+  <link rel="canonical" href="https://edara.company/" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+  <meta name="googlebot" content="index, follow" />
+  <meta name="theme-color" content="#0f172a" />
+
+  <!-- وصف اللينك لما حد يبعته على واتساب أو فيسبوك أو تويتر -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="إدارة" />
+  <meta property="og:locale" content="ar_EG" />
+  <meta property="og:url" content="https://edara.company/" />
+  <meta property="og:title" content="إدارة | نظام إدارة الشركات والمؤسسات" />
+  <meta property="og:description" content="فواتير على واتساب، تقطيع خامات، مخزون، وعربون ومتبقي، وتقارير أرباح في مكان واحد. جرّب مجاناً 7 أيام." />
+  <meta property="og:image" content="https://edara.company/og-image.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="إدارة - نظام إدارة الشركات والمؤسسات" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="إدارة | نظام إدارة الشركات والمؤسسات" />
+  <meta name="twitter:description" content="فواتير على واتساب، تقطيع خامات، مخزون، وعربون ومتبقي، وتقارير أرباح في مكان واحد. جرّب مجاناً 7 أيام." />
+  <meta name="twitter:image" content="https://edara.company/og-image.png" />
+
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
-  <title>نظام إدارة الأعمال الذكي | Smart Business Management</title>
+
+  <!-- بيانات منظّمة لمحركات البحث: اسم الموقع، الوصف، والخطط والأسعار -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "إدارة",
+    "alternateName": "edara",
+    "url": "https://edara.company/",
+    "description": "نظام إدارة الشركات والمؤسسات: فواتير على واتساب، تقطيع خامات، مخزون، عربون ومتبقي، وتقارير أرباح للورش والمحلات والمصانع. جرّب مجاناً 7 أيام.",
+    "applicationCategory": "BusinessApplication",
+    "applicationSubCategory": "نظام إدارة أعمال",
+    "operatingSystem": "Web, Android, iOS",
+    "inLanguage": "ar",
+    "isAccessibleForFree": true,
+    "image": "https://edara.company/og-image.png",
+    "publisher": {
+      "@type": "Organization",
+      "name": "إدارة",
+      "url": "https://edara.company/",
+      "logo": "https://edara.company/og-image.png"
+    },
+    "offers": [
+      {
+        "@type": "Offer",
+        "name": "الخطة الأسبوعية",
+        "price": "500",
+        "priceCurrency": "EGP",
+        "description": "أسبوع كامل، وحتى 2 موظفين"
+      },
+      {
+        "@type": "Offer",
+        "name": "الخطة الشهرية",
+        "price": "1000",
+        "priceCurrency": "EGP",
+        "description": "شهر كامل، وعدد غير محدود من الموظفين"
+      },
+      {
+        "@type": "Offer",
+        "name": "الخطة السنوية",
+        "price": "9500",
+        "priceCurrency": "EGP",
+        "description": "سنة كاملة، بتوفير أكثر من 20%"
+      }
+    ]
+  }
+  </script>
+
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 </head>
 
 <body>
   <div id="root"></div>
+  <noscript>
+    <div style="max-width:720px;margin:40px auto;padding:0 20px;font-family:Cairo,sans-serif;text-align:center;line-height:1.9">
+      <h1>إدارة</h1>
+      <p>نظام إدارة الشركات والمؤسسات: فواتير على واتساب، تقطيع خامات، مخزون، عربون ومتبقي، وتقارير أرباح للورش والمحلات والمصانع. جرّب مجاناً 7 أيام.</p>
+      <p>الخطة الأسبوعية 500 ج.م، الشهرية 1000 ج.م، السنوية 9500 ج.م. والتجربة مجانية 7 أيام.</p>
+      <p><a href="https://edara.company/">edara.company</a></p>
+    </div>
+  </noscript>
   <script type="module" src="/src/main.jsx"></script>
 </body>
 
