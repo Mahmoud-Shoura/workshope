@@ -309,9 +309,83 @@ export function getStoredPeriod(workshopId) {
     }
 }
 
+// ───── هل جدول workshop_settings موجود؟ (من غير 404 في الكونسول) ─────
+// بنسأل PostgREST عن الـschema مرة واحدة وبنخزّن النتيجة على الجهاز.
+// لو الجدول مش موجود، مبنبعتش أي طلب عليه خالص — فالكونسول بيفضل نضيف،
+// والبرنامج بيكمل بالاختيار المحفوظ على الجهاز. ولو الجدول اتضاف بعدين،
+// بنعيد الفحص بعد 24 ساعة (أو أول ما المستخدم يغيّر الاختيار من الإعدادات).
+const tableFlagKey = 'ws_settings_table_v1';
+const tableFlagTsKey = 'ws_settings_table_v1_ts';
+const TABLE_RECHECK_MS = 24 * 60 * 60 * 1000;
+
+function readTableFlag() {
+    try {
+        return {
+            value: localStorage.getItem(tableFlagKey),
+            ts: Number(localStorage.getItem(tableFlagTsKey) || 0),
+        };
+    } catch {
+        return { value: null, ts: 0 };
+    }
+}
+
+function writeTableFlag(value) {
+    try {
+        localStorage.setItem(tableFlagKey, value);
+        localStorage.setItem(tableFlagTsKey, String(Date.now()));
+    } catch {
+        // ignore
+    }
+}
+
+let tableReadyPromise = null;
+
+async function probeTable(force) {
+    if (!force) {
+        const { value, ts } = readTableFlag();
+        if (value === 'yes') return true;
+        if (value === 'no' && Date.now() - ts < TABLE_RECHECK_MS) return false;
+    }
+
+    const url = import.meta.env.VITE_SUPABASE_URL;
+    const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
+    if (!url || !key) return false;
+
+    try {
+        const res = await fetch(`${url}/rest/v1/`, {
+            headers: { apikey: key, Accept: 'application/openapi+json' },
+        });
+        if (!res.ok) return false; // مش بنخزّن حاجة — نجرب تاني في الجلسة الجاية
+        const spec = await res.json();
+        const exists = !!(
+            spec?.definitions?.workshop_settings ||
+            spec?.paths?.['/workshop_settings'] ||
+            JSON.stringify(spec).includes('workshop_settings')
+        );
+        writeTableFlag(exists ? 'yes' : 'no');
+        return exists;
+    } catch {
+        return false;
+    }
+}
+
+// force = true بيتخطى الذاكرة المحلية ويعيد السؤال (بنستخدمها لما المستخدم يغيّر الاختيار،
+// عشان لو الجدول اتضاف بعد كده يشتغل على طول من غير ما نستنى الـ24 ساعة)
+export function workshopSettingsTableReady(force = false) {
+    if (force) {
+        tableReadyPromise = probeTable(true);
+        return tableReadyPromise;
+    }
+    if (tableReadyPromise) return tableReadyPromise;
+    tableReadyPromise = probeTable(false);
+    return tableReadyPromise;
+}
+
 export async function loadSummaryPeriod(workshopId) {
     const local = getStoredPeriod(workshopId);
     if (!workshopId) return local;
+    // مفيش جدول؟ بنرجع المحفوظ على الجهاز على طول ومن غير أي طلب
+    if (!(await workshopSettingsTableReady())) return local;
     try {
         const { data, error } = await supabase
             .from('workshop_settings')
@@ -332,6 +406,9 @@ export async function saveSummaryPeriod(workshopId, kind) {
         // ignore
     }
     if (!workshopId) return { ok: true, local: true };
+    // نفس الحكاية: لو الجدول مش موجود بنحفظ على الجهاز بس، من غير طلب ولا خطأ.
+    // هنا بنعيد السؤال (force) عشان لو الجدول اتضاف بعدين يشتغل على طول.
+    if (!(await workshopSettingsTableReady(true))) return { ok: true, local: true };
     try {
         const { error } = await supabase
             .from('workshop_settings')
