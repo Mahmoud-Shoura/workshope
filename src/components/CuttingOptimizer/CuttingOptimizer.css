@@ -475,3 +475,43 @@
 .cutting-offcut-line { display: block; color: #16a34a; font-weight: 700; font-size: 13px; }
 
 .cutting-offcut-legend { margin: 6px 0 0; font-size: 12px; color: #16a34a; font-weight: 700; }
+
+/* ── مفتاح ألواح / أعواد ── */
+.cutting-mode-switch {
+    display: flex;
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 14px;
+}
+
+.cutting-mode-switch button {
+    flex: 1;
+    padding: 11px 10px;
+    border: none;
+    background: transparent;
+    color: var(--text-color, #1f2937);
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.cutting-mode-switch button.active {
+    background: var(--button-bg, #16a34a);
+    color: #fff;
+}
+
+/* صف قطعة العود: اسم + طول + عدد + حذف */
+.cutting-piece-row.rod-row {
+    grid-template-columns: 24px 1.4fr 1fr 0.7fr 40px;
+}
+
+.cutting-rod-bar {
+    margin-top: 6px;
+}
+
+@media (max-width: 640px) {
+    .cutting-piece-row.rod-row {
+        grid-template-columns: 1fr 0.7fr 44px;
+    }
+}

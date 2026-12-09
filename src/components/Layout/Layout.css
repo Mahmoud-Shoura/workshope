@@ -152,7 +152,8 @@
     }
 
     .layout-content {
-        padding: 72px 15px 15px 15px;
+        /* مساحة تحت تساوي شريط التنقل السفلي عشان آخر كارت ميتقطعش تحته */
+        padding: 72px 15px calc(88px + env(safe-area-inset-bottom, 0px)) 15px;
     }
 }
 

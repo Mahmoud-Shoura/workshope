@@ -1,0 +1,387 @@
+.tax-open-btn {
+    display: inline-flex;
+    white-space: nowrap;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border-color, #e5e7eb);
+    background: var(--card-bg, #fff);
+    color: var(--text-color, #1f2937);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.tax-open-btn svg { flex: 0 0 auto; }
+
+.tax-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.55);
+    z-index: 400;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.tax-modal {
+    width: 100%;
+    max-width: 420px;
+    background: var(--card-bg, #fff);
+    color: var(--text-color, #1f2937);
+    border-radius: 16px;
+    padding: 16px;
+    direction: rtl;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+    max-height: calc(100vh - 32px);
+    overflow: auto;
+}
+
+.tax-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.tax-head h3 {
+    flex: 1;
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 700;
+}
+
+.tax-head-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: rgba(22, 163, 74, 0.12);
+    color: #15803d;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+}
+
+.tax-close {
+    border: none;
+    background: rgba(15, 23, 42, 0.06);
+    color: inherit;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex: none;
+}
+
+.tax-field-label {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 600;
+    margin-bottom: 6px;
+    opacity: 0.75;
+}
+
+.tax-amount {
+    width: 100%;
+    padding: 11px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color, #e5e7eb);
+    background: var(--input-bg, #fff);
+    color: inherit;
+    font-size: 17px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.tax-mode {
+    display: flex;
+    gap: 8px;
+    margin: 12px 0;
+}
+
+.tax-mode-opt {
+    flex: 1;
+    padding: 9px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color, #e5e7eb);
+    background: var(--card-bg, #fff);
+    color: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.tax-mode-opt.active {
+    background: #16a34a;
+    border-color: #16a34a;
+    color: #fff;
+}
+
+.tax-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.tax-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 11px;
+    background: rgba(15, 23, 42, 0.035);
+    border: 1px solid transparent;
+}
+
+.tax-row.total {
+    background: rgba(22, 163, 74, 0.1);
+    border-color: rgba(22, 163, 74, 0.35);
+}
+
+.tax-row-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.tax-row-label {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.tax-row-hint {
+    font-size: 11.5px;
+    opacity: 0.65;
+}
+
+.tax-row-value {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+}
+
+.tax-row-value strong {
+    font-size: 14.5px;
+    font-variant-numeric: tabular-nums;
+}
+
+.tax-copy {
+    border: 1px solid var(--border-color, #e5e7eb);
+    background: var(--card-bg, #fff);
+    color: inherit;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex: none;
+}
+
+.tax-note {
+    display: block;
+    margin-top: 12px;
+    font-size: 11.5px;
+    line-height: 1.7;
+    opacity: 0.7;
+}
+
+@media (max-width: 420px) {
+    .tax-overlay { align-items: flex-end; padding: 0; }
+    .tax-modal {
+        max-width: none;
+        border-radius: 16px 16px 0 0;
+        padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    }
+}
+
+/* أيقونات lucide جوه أزرار flex لازم تاخد عرضها الثابت وإلا بتتقفل لعرض صفر */
+.tax-modal svg,
+.tax-page svg,
+.tax-open-btn svg {
+    flex: 0 0 auto;
+}
+
+/* خانة نسبة الضريبة اللي المستخدم بيكتبها */
+.tax-rate-field {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+    padding: 8px 12px;
+    border-radius: 11px;
+    border: 1px dashed rgba(22, 163, 74, 0.45);
+    background: rgba(22, 163, 74, 0.06);
+}
+
+.tax-rate-field label {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #15803d;
+    white-space: nowrap;
+}
+
+.tax-rate-input {
+    width: 84px;
+    padding: 7px 8px;
+    border-radius: 9px;
+    border: 1px solid rgba(22, 163, 74, 0.45);
+    background: var(--card-bg, #fff);
+    color: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.tax-rate-input::-webkit-outer-spin-button,
+.tax-rate-input::-webkit-inner-spin-button {
+    margin: 0;
+}
+
+/* ── صفحة الزكاة والضريبة ── */
+.tax-page {
+    max-width: 620px;
+    margin: 0 auto;
+    direction: rtl;
+}
+
+.tax-page-head h2 {
+    margin: 0 0 4px;
+    font-size: 19px;
+    font-weight: 700;
+}
+
+.tax-page-head p {
+    margin: 0 0 14px;
+    font-size: 13px;
+    line-height: 1.7;
+    opacity: 0.7;
+}
+
+.tax-page-card {
+    background: var(--card-bg, #fff);
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 16px;
+    padding: 16px;
+}
+
+.tax-period {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.tax-period-opt {
+    flex: 1;
+    min-width: 84px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color, #e5e7eb);
+    background: var(--card-bg, #fff);
+    color: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.tax-period-opt.active {
+    background: #16a34a;
+    border-color: #16a34a;
+    color: #fff;
+}
+
+.tax-sales {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.04);
+    margin-bottom: 14px;
+}
+
+.tax-sales-icon {
+    width: 32px;
+    height: 32px;
+    flex: none;
+    border-radius: 10px;
+    background: rgba(22, 163, 74, 0.12);
+    color: #15803d;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.tax-sales-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    flex: 1;
+    min-width: 0;
+}
+
+.tax-sales-label {
+    font-size: 12px;
+    opacity: 0.7;
+}
+
+.tax-sales-value {
+    font-size: 16px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.tax-sales-sub {
+    font-size: 11.5px;
+    opacity: 0.6;
+}
+
+.tax-sales-reset {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: none;
+    padding: 7px 10px;
+    border-radius: 9px;
+    border: 1px solid var(--border-color, #e5e7eb);
+    background: var(--card-bg, #fff);
+    color: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.tax-sales-reset svg,
+.tax-sales-icon svg {
+    flex: 0 0 auto;
+}
+
+@media (max-width: 420px) {
+    .tax-page-card { padding: 12px; border-radius: 14px; }
+    .tax-period-opt { min-width: 72px; padding: 7px 8px; font-size: 12px; }
+    .tax-sales { flex-wrap: wrap; }
+    .tax-sales-reset { width: 100%; justify-content: center; }
+}
+
+/* سطر توضيحي تحت خانة المبلغ */
+.tax-amount-hint {
+    display: block;
+    margin: 6px 0 10px;
+    font-size: 11.5px;
+    line-height: 1.6;
+    opacity: 0.65;
+}

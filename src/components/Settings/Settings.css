@@ -946,3 +946,59 @@
     opacity: 0.5;
     cursor: not-allowed;
 }
+
+/* مفتاح تشغيل/إيقاف صفحة التقطيع */
+.cutting-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px 8px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border-color, #e5e7eb);
+    background: var(--card-bg, #fff);
+    color: var(--text-color, #1f2937);
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    direction: rtl;
+}
+
+.cutting-toggle-track {
+    position: relative;
+    width: 42px;
+    height: 24px;
+    border-radius: 999px;
+    background: #cbd5e1;
+    flex: 0 0 auto;
+    transition: background 0.18s ease;
+}
+
+.cutting-toggle-knob {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    transition: transform 0.18s ease;
+}
+
+.cutting-toggle.on .cutting-toggle-track {
+    background: #16a34a;
+}
+
+.cutting-toggle.on .cutting-toggle-knob {
+    transform: translateX(-18px);
+}
+
+.cutting-toggle:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.cutting-toggle + .cutting-note {
+    display: block;
+    margin-top: 10px;
+}

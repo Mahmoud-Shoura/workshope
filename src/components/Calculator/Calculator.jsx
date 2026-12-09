@@ -6,6 +6,7 @@ import { hueAt, hueForSerial, nextColorIdx } from '../../utils/tint';
 import { serialLabel } from '../../utils/serial';
 import { toastSuccess, toastError, toastInfo } from '../Toast/toast';
 import { SITE_URL } from '../../utils/site';
+import { TaxCalculatorButton } from '../TaxCalculator/TaxCalculator';
 import '../../utils/tint.css';
 import './Calculator.css';
 
@@ -82,6 +83,7 @@ export function Calculator() {
 
     // إخفاء زرار الإضافة العائم لو هايغطي أزرار الحفظ/واتساب/الطباعة على الموبايل
     const actionButtonsRef = useRef(null);
+    const totalsRef = useRef(null);
     const [fabHidden, setFabHidden] = useState(false);
 
     useEffect(() => {
@@ -97,14 +99,11 @@ export function Calculator() {
             const fabBottom = window.innerHeight - 76;
             const fabLeft = 18;
             const fabRight = 18 + 58;
-            const overlaps = rect.bottom > fabTop && rect.top < fabBottom && rect.left < fabRight && rect.right > fabLeft;
+            const overlapsWith = (r) => !!r && r.bottom > fabTop && r.top < fabBottom && r.left < fabRight && r.right > fabLeft;
+            const overlaps = overlapsWith(rect) || overlapsWith(totalsRef.current?.getBoundingClientRect());
             // كمان لو شريط «ملخص الأسبوع جاهز» ظاهر في نفس المكان، الزرار يستخبى تحته
             const banner = document.querySelector('.sum-banner');
-            let overlapsBanner = false;
-            if (banner) {
-                const br = banner.getBoundingClientRect();
-                overlapsBanner = br.bottom > fabTop && br.top < fabBottom && br.left < fabRight && br.right > fabLeft;
-            }
+            const overlapsBanner = banner ? overlapsWith(banner.getBoundingClientRect()) : false;
             setFabHidden(overlaps || overlapsBanner);
         };
         checkFabOverlap();
@@ -1534,7 +1533,7 @@ export function Calculator() {
                     <span className="btn-add-row-label">إضافة مجموعة جديدة</span>
                 </button>
 
-                <div className="calculator-totals">
+                <div className="calculator-totals" ref={totalsRef}>
                     <div className="total-item">
                         <span className="total-label">إجمالي المساحة:</span>
                         <span className="total-value">{totals.area.toFixed(2)} م²</span>
@@ -1568,6 +1567,9 @@ export function Calculator() {
                     <div className="total-item remaining-item">
                         <span className="total-label font-bold" style={{ fontWeight: 'bold' }}>المتبقي للاستلام:</span>
                         <span className="total-value font-bold text-red" style={{ color: '#c62828', fontWeight: 'bold' }}>{remainingAmount.toFixed(2)} ج.م</span>
+                    </div>
+                    <div className="tax-calc-row">
+                        <TaxCalculatorButton defaultAmount={totalCostWithAdjustments} />
                     </div>
                 </div>
 

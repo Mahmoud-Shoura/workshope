@@ -3,6 +3,7 @@ import { Scissors, Plus, Trash2, Printer, MessageCircle, RotateCw } from 'lucide
 import { useGlassStore } from '../../hooks/useGlassStore';
 import { packGuillotine, devVerifyLayout, computeStats } from '../../lib/guillotinePack';
 import { packFree, devVerifyFreeLayout } from '../../lib/freePack';
+import { packRods } from '../../lib/rodPack';
 import { shareInvoicePdf } from '../../utils/pdfShare';
 import './CuttingOptimizer.css';
 
@@ -28,6 +29,27 @@ function loadJob() {
         return { ...DEFAULT_JOB, ...job };
     } catch {
         return DEFAULT_JOB;
+    }
+}
+
+// مفتاح منفصل لشغل الأعواد — عمره ما يلمس شغل الألواح المحفوظ
+const ROD_KEY = 'cutting_rod_job';
+
+const DEFAULT_ROD_JOB = {
+    mode: 'sheets',
+    rodLen: '600',
+    pieces: [{ id: 1, label: '', len: '', qty: '1' }],
+};
+
+function loadRodJob() {
+    try {
+        const raw = localStorage.getItem(ROD_KEY);
+        if (!raw) return DEFAULT_ROD_JOB;
+        const job = JSON.parse(raw);
+        if (!job || !Array.isArray(job.pieces)) return DEFAULT_ROD_JOB;
+        return { ...DEFAULT_ROD_JOB, ...job };
+    } catch {
+        return DEFAULT_ROD_JOB;
     }
 }
 
@@ -61,6 +83,13 @@ export function CuttingOptimizer() {
     const [allowRotation, setAllowRotation] = useState(() => loadJob().allowRotation);
     const [cuttingMode, setCuttingMode] = useState(() => loadJob().cuttingMode || 'straight');
     const [pieces, setPieces] = useState(() => loadJob().pieces);
+    // وضع التقطيع: ألواح (زي ما هو) أو أعواد
+    const [mode, setMode] = useState(() => loadRodJob().mode);
+    const [rodLen, setRodLen] = useState(() => loadRodJob().rodLen);
+    const [rodPieces, setRodPieces] = useState(() => loadRodJob().pieces);
+    const [rodResult, setRodResult] = useState(null);
+    const [rodNote, setRodNote] = useState('');
+    const rodPrintRef = useRef(null);
 
     // ربط الفواتير بالتقطيع
     const [invoiceId, setInvoiceId] = useState('');
@@ -90,6 +119,13 @@ export function CuttingOptimizer() {
         } catch { /* ignore */ }
     }, [unit, sheetW, sheetH, kerf, allowRotation, cuttingMode, pieces]);
 
+    // حفظ شغل الأعواد (مفتاح لوحده)
+    useEffect(() => {
+        try {
+            localStorage.setItem(ROD_KEY, JSON.stringify({ mode, rodLen, pieces: rodPieces }));
+        } catch { /* ignore */ }
+    }, [mode, rodLen, rodPieces]);
+
     const orderSerial = (o) => o.serialNumber || o.serial_number || '';
     const orderCustomer = (o) => o.customerName || o.customer_name || 'بدون اسم';
     const invoice = (orders || []).find(o => String(o.id) === String(invoiceId)) || null;
@@ -109,6 +145,23 @@ export function CuttingOptimizer() {
         return { list: [...map.entries()].map(([name, rows]) => ({ name, rows, count: rows.reduce((a, r) => a + r.q, 0) })), skipped };
     }, [invoice]);
 
+    // في وضع الأعواد: الشيبس بتاعة الأصناف الطولية بس (البنود بالمتر المربع مش داخلة)
+    const chipGroups = React.useMemo(() => {
+        if (mode !== 'rods' || !invoice) return typeGroups;
+        const map = new Map();
+        (invoice.items || []).forEach(it => {
+            const mm = /^linear_x(\d+)$/.exec(String(it.unit || ''));
+            if (!mm) return;
+            const L = parseFloat(it.length), W = parseFloat(it.width), q = Math.floor(parseFloat(it.qty) || 0);
+            if (!(L > 0) || q <= 0) return;
+            const mult = Math.max(1, parseInt(mm[1], 10));
+            const add = q * mult * (W > 0 ? 2 : 1);
+            const name = it.typeName || 'بدون صنف';
+            map.set(name, (map.get(name) || 0) + add);
+        });
+        return { list: [...map.entries()].map(([name, count]) => ({ name, count, rows: [] })), skipped: 0 };
+    }, [mode, invoice, typeGroups]);
+
     const loadFromInvoice = (groups, typeName) => {
         const chosen = typeName ? groups.list.filter(g => g.name === typeName) : groups.list;
         const rows = [];
@@ -126,6 +179,7 @@ export function CuttingOptimizer() {
         setInvoiceId(id);
         const o = (orders || []).find(x => String(x.id) === String(id));
         if (!o) { setSelType(''); return; }
+        if (mode === 'rods') { loadRodsFromInvoice(o, ''); return; }
         // نحسب المجموعات من الفاتورة المختارة مباشرة
         const map = new Map();
         (o.items || []).forEach(it => {
@@ -150,8 +204,11 @@ export function CuttingOptimizer() {
         setSheetW(convert(sheetW));
         setSheetH(convert(sheetH));
         setPieces(prev => prev.map(p => ({ ...p, w: convert(p.w), h: convert(p.h) })));
+        setRodLen(convert(rodLen));
+        setRodPieces(prev => prev.map(p => ({ ...p, len: convert(p.len) })));
         setUnit(newUnit);
         setResult(null);
+        setRodResult(null);
     };
 
     const updatePiece = (id, field, value) => {
@@ -172,6 +229,92 @@ export function CuttingOptimizer() {
 
     const removePiece = (id) => {
         setPieces(prev => (prev.length > 1 ? prev.filter(p => p.id !== id) : prev));
+    };
+
+    // ── وضع الأعواد ──
+    const switchMode = (next) => {
+        if (next === mode) return;
+        setMode(next);
+        setError('');
+        setRodNote('');
+        if (next === 'rods') setRodResult(null);
+        else setResult(null);
+    };
+
+    const updateRodPiece = (id, field, value) => {
+        setRodPieces(prev => prev.map(p => (p.id === id ? { ...p, [field]: value } : p)));
+    };
+
+    const addRodPiece = () => {
+        nextId.current += 1;
+        setRodPieces(prev => [{ id: nextId.current, label: '', len: '', qty: '1' }, ...prev]);
+    };
+
+    const removeRodPiece = (id) => {
+        setRodPieces(prev => (prev.length > 1 ? prev.filter(p => p.id !== id) : prev));
+    };
+
+    const linearMultiplierOf = (u) => {
+        const m = /^linear_x(\d+)$/.exec(String(u || ''));
+        return m ? Math.max(1, parseInt(m[1], 10)) : 0;
+    };
+
+    // من الفاتورة: كل وحدة متر طولي بمعامل N = N قطعة بالطول + N قطعة بالعرض
+    const loadRodsFromInvoice = (order, typeName) => {
+        const rows = [];
+        let square = 0;
+        (order?.items || []).forEach(it => {
+            const name = it.typeName || 'بدون صنف';
+            if (typeName && name !== typeName) return;
+            const mult = linearMultiplierOf(it.unit);
+            if (!mult) { if (!it.isPiece) square += 1; return; }
+            const L = parseFloat(it.length), W = parseFloat(it.width), q = Math.floor(parseFloat(it.qty) || 0);
+            if (!(L > 0) || q <= 0) return;
+            rows.push({ label: name, len: fromMm(Math.round(L * 10), unit), qty: String(mult * q) });
+            if (W > 0) rows.push({ label: name, len: fromMm(Math.round(W * 10), unit), qty: String(mult * q) });
+        });
+        const list = rows.map(r => { nextId.current += 1; return { id: nextId.current, ...r }; });
+        if (list.length) setRodPieces(list);
+        setSelType(typeName);
+        setRodResult(null);
+        setError('');
+        setRodNote(square > 0
+            ? `${square} بند في الفاتورة بالمتر المربع — دول بيتحسبوا في وضع الألواح، مش في الأعواد.`
+            : '');
+    };
+
+    const applyInvoiceType = (typeName) => {
+        if (mode === 'rods') { loadRodsFromInvoice(invoice, typeName); return; }
+        loadFromInvoice(typeGroups, typeName);
+    };
+
+    const handleCalculateRods = () => {
+        setError('');
+        setRodNote('');
+        const rodLenMm = toMm(rodLen, unit);
+        if (!(rodLenMm > 0)) {
+            setError('اكتب طول العود الأول.');
+            setRodResult(null);
+            return;
+        }
+        const items = rodPieces.map(p => ({
+            id: p.id,
+            label: p.label,
+            lenMm: toMm(p.len, unit),
+            qty: parseInt(p.qty, 10) || 0,
+        }));
+        const valid = items.filter(it => it.lenMm > 0 && it.qty > 0);
+        if (!valid.length) {
+            setError('مفيش قطع صحيحة — اكتب الطول والعدد.');
+            setRodResult(null);
+            return;
+        }
+        const packed = packRods(valid, rodLenMm, toMm(kerf, 'mm'));
+        setRodResult(packed);
+        setRodPieces(prev => [...prev]);
+        setTimeout(() => {
+            if (resultsRef.current) resultsRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 80);
     };
 
     const switchCuttingMode = (mode) => {
@@ -331,7 +474,60 @@ export function CuttingOptimizer() {
 
     const handlePrint = () => window.print();
 
+    // رسم عود واحد (الأطوال بالسنتيمتر أو المليمتر على حسب الوحدة)
+    const rodBarSvg = (rod, ri) => {
+        const W = 700, H = 54;
+        const len = rodResult?.rodLenMm || 1;
+        const sx = W / len;
+        const FONT = "'Segoe UI', Tahoma, Arial, sans-serif";
+        return (
+            <svg key={ri} xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${W} ${H}`}
+                style={{ display: 'block', width: '100%', height: 'auto', direction: 'ltr' }}
+                role="img" aria-label={`رسم العود رقم ${ri + 1}`}>
+                <rect x="0" y="0" width={W} height={H} fill="#fff" stroke="#111" strokeWidth="1.5" />
+                {rod.cuts.map((c, ci) => {
+                    const x = c.x * sx;
+                    const w = c.lenMm * sx;
+                    const fs = Math.min(22, Math.max(11, w / 3.6));
+                    return (
+                        <g key={ci}>
+                            <rect x={x} y="0" width={w} height={H} fill={`hsl(${hueForLabel(c.label)}, 60%, 85%)`} stroke="#111" strokeWidth="1" />
+                            {w > 26 && (
+                                <text x={x + w / 2} y={H / 2} textAnchor="middle" dominantBaseline="middle"
+                                    fontSize={fs} fontWeight="700" fill="#111" fontFamily={FONT} direction="ltr">
+                                    {fromMm(c.lenMm, unit)}
+                                </text>
+                            )}
+                        </g>
+                    );
+                })}
+            </svg>
+        );
+    };
+
     const handleShare = async () => {
+        if (mode === 'rods') {
+            if (!rodPrintRef.current || !rodResult) return;
+            setSharing(true);
+            try {
+                const dateStr = new Date().toISOString().slice(0, 10);
+                await shareInvoicePdf({
+                    element: rodPrintRef.current,
+                    customerName: 'تقطيع أعواد',
+                    phoneNumber: '',
+                    serialNumber: `CUT-${(jobSource?.serial || dateStr).replace(/[^A-Za-z0-9._-]/g, '')}-${fromMm(rodResult.rodLenMm, 'cm')}L`,
+                    workshopName: printSettings?.workshop_name || 'النشاط',
+                    fileNamePrefix: 'Cutting',
+                    shareTitle: `تقطيع أعواد ${dateStr} - ${printSettings?.workshop_name || 'النشاط'}`,
+                    shareText: `مرفق مخطط تقطيع الأعواد (${rodResult.rodCount} عود، ${rodResult.pieceCount} قطعة) من ${printSettings?.workshop_name || 'النشاط'}`,
+                });
+            } catch (e) {
+                setError(e.message || 'فشل إنشاء ملف الـ PDF');
+            } finally {
+                setSharing(false);
+            }
+            return;
+        }
         if (!printRef.current || !result) return;
         setSharing(true);
         try {
@@ -413,7 +609,9 @@ export function CuttingOptimizer() {
                     تقطيع الخامات
                 </h2>
                 <p className="cutting-hint">
-                    أدخل مقاس الخامة والقطع المطلوبة، والبرنامج هيرتبها على الخامات. اختار طريقة القطع المناسبة لخامتك: مستقيم (قصات كاملة من طرف لطرف)، أو حر (القطع بتتوزع بحرية).
+                    {mode === 'rods'
+                        ? 'ادخل طول العود والقطع المطلوبة، والبرنامج يرص القطع على الأعواد ويقولك كل عود فيه إيه والفاضل منه.'
+                        : 'أدخل مقاس الخامة والقطع المطلوبة، والبرنامج هيرتبها على الخامات. اختار طريقة القطع المناسبة لخامتك: مستقيم (قصات كاملة من طرف لطرف)، أو حر (القطع بتتوزع بحرية).'}
                 </p>
 
                 <div className="cutting-invoice-box">
@@ -429,25 +627,39 @@ export function CuttingOptimizer() {
                     {invoice && (
                         <>
                             <div className="cutting-type-chips">
-                                {typeGroups.list.length > 1 && (
-                                    <button type="button" className={selType === '' ? 'active' : ''} onClick={() => loadFromInvoice(typeGroups, '')}>
+                                {chipGroups.list.length > 1 && (
+                                    <button type="button" className={selType === '' ? 'active' : ''} onClick={() => applyInvoiceType('')}>
                                         كل الأصناف
                                     </button>
                                 )}
-                                {typeGroups.list.map(g => (
-                                    <button type="button" key={g.name} className={selType === g.name ? 'active' : ''} onClick={() => loadFromInvoice(typeGroups, g.name)}>
+                                {chipGroups.list.map(g => (
+                                    <button type="button" key={g.name} className={selType === g.name ? 'active' : ''} onClick={() => applyInvoiceType(g.name)}>
                                         {g.name} <span>({g.count})</span>
                                     </button>
                                 ))}
                             </div>
                             <p className="cutting-invoice-note">
-                                القطع اتحملت من الفاتورة (كل صنف لوحده). تقدر تعدل أي مقاس أو تضيف قطع.
-                                {typeGroups.skipped > 0 ? ` (${typeGroups.skipped} بند بالقطعة من غير مقاسات اتخطى)` : ''}
+                                {mode === 'rods'
+                                    ? 'القطع اتحملت من الفاتورة: كل بند متر طولي بيتحول لقطع بطول وعرض البند. تقدر تعدل أي طول أو تضيف قطعة.'
+                                    : 'القطع اتحملت من الفاتورة (كل صنف لوحده). تقدر تعدل أي مقاس أو تضيف قطع.'}
+                                {mode === 'sheets' && typeGroups.skipped > 0 ? ` (${typeGroups.skipped} بند بالقطعة من غير مقاسات اتخطى)` : ''}
                             </p>
                         </>
                     )}
                 </div>
 
+                <div className="cutting-mode-switch" role="tablist" aria-label="نوع التقطيع">
+                    <button type="button" role="tab" aria-selected={mode === 'sheets'}
+                        className={mode === 'sheets' ? 'active' : ''} onClick={() => switchMode('sheets')}>
+                        ألواح
+                    </button>
+                    <button type="button" role="tab" aria-selected={mode === 'rods'}
+                        className={mode === 'rods' ? 'active' : ''} onClick={() => switchMode('rods')}>
+                        أعواد
+                    </button>
+                </div>
+
+                {mode === 'sheets' ? (<>
                 <div className="cutting-sheet-row">
                     <div className="cutting-field">
                         <label>عرض الخامة</label>
@@ -542,17 +754,87 @@ export function CuttingOptimizer() {
                         </div>
                     ))}
                 </div>
+                </>) : (<>
+                <div className="cutting-sheet-row">
+                    <div className="cutting-field">
+                        <label>طول العود ({unit === 'cm' ? 'سم' : 'مم'})</label>
+                        <input
+                            type="text" inputMode="decimal" enterKeyHint="next" autoComplete="off"
+                            placeholder="مثال: 600"
+                            value={rodLen}
+                            onChange={e => setRodLen(latin(e.target.value))}
+                        />
+                    </div>
+                    <div className="cutting-field">
+                        <label>وحدة القياس</label>
+                        <div className="cutting-unit-toggle">
+                            <button type="button" className={unit === 'cm' ? 'active' : ''} onClick={() => switchUnit('cm')}>سم</button>
+                            <button type="button" className={unit === 'mm' ? 'active' : ''} onClick={() => switchUnit('mm')}>مم</button>
+                        </div>
+                    </div>
+                    <div className="cutting-field">
+                        <label>فاقد القطع (مم)</label>
+                        <input type="number" min="0" value={kerf} onChange={e => setKerf(e.target.value)} placeholder="3" />
+                    </div>
+                </div>
+                <div className="cutting-pieces-header">
+                    <h3>القطع المطلوبة</h3>
+                    <button type="button" className="cutting-add-piece" onClick={addRodPiece}>
+                        <Plus size={16} /> إضافة قطعة
+                    </button>
+                </div>
+
+                <div className="cutting-pieces-list">
+                    {rodPieces.map((p, idx) => (
+                        <div key={p.id} className="cutting-piece-row rod-row">
+                            <span className="cutting-piece-num">{idx + 1}</span>
+                            <label className="cp-field cp-name">
+                                <span>اسم القطعة (اختياري)</span>
+                                <input
+                                    type="text"
+                                    className="cutting-piece-label"
+                                    placeholder="مثال: حرف"
+                                    value={p.label}
+                                    onChange={e => updateRodPiece(p.id, 'label', e.target.value)}
+                                />
+                            </label>
+                            <label className="cp-field">
+                                <span>الطول ({unit === 'cm' ? 'سم' : 'مم'})</span>
+                                <input
+                                    type="text" inputMode="decimal" enterKeyHint="next" autoComplete="off"
+                                    placeholder="0"
+                                    value={p.len}
+                                    onChange={e => updateRodPiece(p.id, 'len', latin(e.target.value))}
+                                />
+                            </label>
+                            <label className="cp-field cp-qty">
+                                <span>العدد</span>
+                                <input
+                                    type="text" inputMode="numeric" enterKeyHint="done" autoComplete="off"
+                                    placeholder="1"
+                                    value={p.qty}
+                                    onChange={e => updateRodPiece(p.id, 'qty', latin(e.target.value).replace(/[^0-9]/g, ''))}
+                                />
+                            </label>
+                            <button type="button" className="cutting-remove-piece" onClick={() => removeRodPiece(p.id)} title="حذف القطعة" aria-label="حذف القطعة">
+                                <Trash2 size={18} />
+                            </button>
+                        </div>
+                    ))}
+                </div>
+                </>)}
 
                 {error && <p className="cutting-error">⚠️ {error}</p>}
+                {mode === 'rods' && rodNote && <p className="cutting-hint">{rodNote}</p>}
 
-                <button type="button" className="cutting-calc-btn" onClick={handleCalculate}>
+                <button type="button" className="cutting-calc-btn" onClick={mode === 'rods' ? handleCalculateRods : handleCalculate}>
                     <Scissors size={18} />
                     احسب التقطيع
                 </button>
             </div>
 
             {/* ═══ النتائج ═══ */}
-            {result && (
+            {mode === 'sheets' && result && (
                 <div className="cutting-results" ref={resultsRef}>
                     <div className="cutting-results-head">
                         <h3>نتيجة التقطيع - {printSettings?.workshop_name || 'النشاط'}</h3>
@@ -711,8 +993,92 @@ export function CuttingOptimizer() {
                 </div>
             )}
 
+            {/* ═══ نتائج الأعواد ═══ */}
+            {mode === 'rods' && rodResult && (
+                <div className="cutting-results" ref={resultsRef}>
+                    <div className="cutting-results-head">
+                        <h3>نتيجة تقطيع الأعواد - {printSettings?.workshop_name || 'النشاط'}</h3>
+                        <p>
+                            طول العود: {fromMm(rodResult.rodLenMm, unit)} {unit === 'cm' ? 'سم' : 'مم'}
+                            {' • '}فاقد القطع: {kerf || 0} مم
+                            {jobSource ? ` • فاتورة ${jobSource.serial} - ${jobSource.customer}` : ''}
+                        </p>
+                    </div>
+
+                    <div className="cutting-cutlist">
+                        <h4>قائمة القطع</h4>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>القطعة</th>
+                                    <th>الطول ({unit === 'cm' ? 'سم' : 'مم'})</th>
+                                    <th>العدد</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {rodPieces
+                                    .filter(p => toMm(p.len, unit) > 0 && (parseInt(p.qty, 10) || 0) > 0)
+                                    .map(p => (
+                                        <tr key={p.id}>
+                                            <td>{p.label?.trim() || 'بدون اسم'}</td>
+                                            <td>{p.len}</td>
+                                            <td>{p.qty}</td>
+                                        </tr>
+                                    ))}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div className="cutting-totals">
+                        <div className="cutting-total-item">
+                            <span className="cutting-total-val">{rodResult.rodCount}</span>
+                            <span className="cutting-total-label">عود مستخدم</span>
+                        </div>
+                        <div className="cutting-total-item">
+                            <span className="cutting-total-val">{rodResult.pieceCount}</span>
+                            <span className="cutting-total-label">قطعة</span>
+                        </div>
+                        <div className="cutting-total-item">
+                            <span className="cutting-total-val">{rodResult.wastePct.toFixed(1)}%</span>
+                            <span className="cutting-total-label">إجمالي الفاقد</span>
+                        </div>
+                    </div>
+
+                    {rodResult.tooLong.length > 0 && (
+                        <p className="cutting-error">
+                            ⚠️ قطع أطول من العود ومش داخلة فيه: {rodResult.tooLong.map(t => `${t.label?.trim() || 'بدون اسم'} ${fromMm(t.lenMm, unit)} × ${t.qty}`).join(' • ')} — راجع طولها أو طول العود.
+                        </p>
+                    )}
+
+                    {rodResult.rods.map((rod, ri) => {
+                        const left = Math.max(0, rodResult.rodLenMm - rod.used);
+                        return (
+                            <div key={ri} className="cutting-sheet-card">
+                                <div className="cutting-sheet-head">
+                                    <strong>العود رقم {ri + 1}</strong>
+                                    <span>{rod.cuts.length} قطعة</span>
+                                    <span className="cutting-offcut-line">
+                                        فاضل {fromMm(left, unit)} {unit === 'cm' ? 'سم' : 'مم'}
+                                    </span>
+                                </div>
+                                <div className="cutting-rod-bar">{rodBarSvg(rod, ri)}</div>
+                            </div>
+                        );
+                    })}
+
+                    <div className="cutting-results-actions no-print">
+                        <button type="button" className="cutting-action-btn print" onClick={handlePrint}>
+                            <Printer size={16} /> طباعة A4
+                        </button>
+                        <button type="button" className="cutting-action-btn whatsapp" onClick={handleShare} disabled={sharing}>
+                            <MessageCircle size={16} /> {sharing ? 'جاري تجهيز الـ PDF...' : 'مشاركة PDF واتساب'}
+                        </button>
+                    </div>
+                </div>
+            )}
+
             {/* ═══ ورقة الطباعة / PDF: المقاسات + رسم التقطيع بس ═══ */}
-            {result && (() => {
+            {mode === 'sheets' && result && (() => {
                 const unitAr = unit === 'cm' ? 'سم' : 'مم';
                 const rows = pieces.filter(p => toMm(p.w, unit) > 0 && toMm(p.h, unit) > 0 && (parseFloat(p.qty) || 0) > 0);
                 const svgW = 700;
@@ -820,6 +1186,90 @@ export function CuttingOptimizer() {
                                             {offcutLegend(stats.perSheet[si], result.sheetWmm, result.sheetHmm)}
                                         </div>
                                     )}
+                                </div>
+                            );
+                        })}
+                    </div>
+                );
+            })()}
+
+            {/* ═══ ورقة طباعة الأعواد ═══ */}
+            {mode === 'rods' && rodResult && (() => {
+                const unitAr = unit === 'cm' ? 'سم' : 'مم';
+                const rows = rodPieces.filter(p => toMm(p.len, unit) > 0 && (parseInt(p.qty, 10) || 0) > 0);
+                const svgW = 700;
+                const FONT = "'Segoe UI', Tahoma, Arial, sans-serif";
+                return (
+                    <div className="cutting-print-sheet print-area" ref={rodPrintRef} dir="rtl"
+                        style={{ fontFamily: FONT, color: '#111', background: '#fff', direction: 'rtl' }}>
+                        {(() => {
+                            const rowH = 30;
+                            const top = 62;
+                            const sumTop = top + (rows.length + 1) * rowH + 22;
+                            const hH = sumTop + 48;
+                            const colRight = [700, 400, 140];
+                            const colW = [300, 260, 140];
+                            const heads = ['القطعة', `الطول (${unitAr})`, 'العدد'];
+                            return (
+                                <svg xmlns="http://www.w3.org/2000/svg" width={svgW} height={hH} viewBox={`0 0 ${svgW} ${hH}`}
+                                    style={{ display: 'block', maxWidth: '100%', height: 'auto', marginBottom: 14, direction: 'rtl' }}>
+                                    <text x={svgW / 2} y="22" textAnchor="middle" fontSize="20" fontWeight="700" fill="#111" fontFamily={FONT} direction="rtl">
+                                        {printSettings?.workshop_name || 'النشاط'}
+                                    </text>
+                                    <text x={svgW / 2} y="46" textAnchor="middle" fontSize="14" fill="#111" fontFamily={FONT} direction="rtl">
+                                        {`تقطيع أعواد - طول العود: ${fromMm(rodResult.rodLenMm, unit)} ${unitAr}`}
+                                        {` - فاقد القطع: ${kerf || 0} مم`}
+                                        {jobSource ? ` - فاتورة ${jobSource.serial} (${jobSource.customer})` : ''}
+                                    </text>
+                                    {[{ t: null }, ...rows].map((r, ri) => {
+                                        const y = top + ri * rowH;
+                                        const vals = ri === 0
+                                            ? heads
+                                            : [r.label?.trim() || 'بدون اسم', String(r.len), String(r.qty)];
+                                        return (
+                                            <g key={ri}>
+                                                {colRight.map((cr, ci) => (
+                                                    <g key={ci}>
+                                                        <rect x={cr - colW[ci]} y={y} width={colW[ci]} height={rowH}
+                                                            fill={ri === 0 ? '#eee' : '#fff'} stroke="#888" strokeWidth="1" />
+                                                        <text x={cr - colW[ci] / 2} y={y + rowH / 2} textAnchor="middle" dominantBaseline="middle"
+                                                            fontSize="15" fontWeight={ri === 0 || ci === 1 ? '700' : '400'} fill="#111" fontFamily={FONT} direction={ci === 1 ? 'ltr' : 'rtl'}>
+                                                            {vals[ci]}
+                                                        </text>
+                                                    </g>
+                                                ))}
+                                            </g>
+                                        );
+                                    })}
+                                    <text x={svgW * 0.845} y={sumTop} textAnchor="middle" fontSize="15" fontWeight="700" fill="#111" fontFamily={FONT}>
+                                        {`عدد الأعواد: ${rodResult.rodCount}`}
+                                    </text>
+                                    <text x={svgW * 0.52} y={sumTop} textAnchor="middle" fontSize="15" fontWeight="700" fill="#111" fontFamily={FONT}>
+                                        {`عدد القطع: ${rodResult.pieceCount}`}
+                                    </text>
+                                    <text x={svgW * 0.09} y={sumTop} textAnchor="middle" fontSize="15" fontWeight="700" fill="#111" fontFamily={FONT} direction="ltr">
+                                        {`${rodResult.wastePct.toFixed(1)}%`}
+                                    </text>
+                                    <text x={svgW * 0.205} y={sumTop} textAnchor="middle" fontSize="15" fontWeight="700" fill="#111" fontFamily={FONT}>
+                                        {'إجمالي الفاقد:'}
+                                    </text>
+                                    <text x={svgW} y={sumTop + 24} textAnchor="start" fontSize="14" fontWeight="700" fill="#15803d" fontFamily={FONT} direction="rtl">
+                                        {`إجمالي الفاضل: ${fromMm(rodResult.leftoverMm, unit)} ${unitAr}`}
+                                    </text>
+                                </svg>
+                            );
+                        })()}
+                        {rodResult.rods.map((rod, ri) => {
+                            const left = Math.max(0, rodResult.rodLenMm - rod.used);
+                            return (
+                                <div key={ri} className="pdf-sheet" style={{ marginBottom: 14, pageBreakInside: 'avoid', breakInside: 'avoid' }}>
+                                    <svg xmlns="http://www.w3.org/2000/svg" width={svgW} height="26" viewBox={`0 0 ${svgW} 26`}
+                                        style={{ display: 'block', maxWidth: '100%', height: 'auto', direction: 'rtl' }}>
+                                        <text x={svgW} y="18" textAnchor="start" fontSize="16" fontWeight="700" fill="#111" fontFamily={FONT} direction="rtl">
+                                            {`العود رقم ${ri + 1} - ${rod.cuts.length} قطعة - فاضل ${fromMm(left, unit)} ${unitAr}`}
+                                        </text>
+                                    </svg>
+                                    {rodBarSvg(rod, ri)}
                                 </div>
                             );
                         })}

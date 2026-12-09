@@ -444,12 +444,11 @@
 
 /* ── شريط الملخص الجديد فوق الصفحة ── */
 .sum-banner {
-    position: fixed;
-    top: 12px;
-    inset-inline: 12px;
-    margin: 0 auto;
-    max-width: 520px;
-    z-index: 300;
+    /* شريط عادي جوه الصفحة (مش عايم) عشان مبيغطيش عنوان الصفحة ولا أول كارت */
+    position: relative;
+    margin: 0 auto 12px;
+    max-width: 640px;
+    z-index: 1;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -551,8 +550,8 @@
     }
 
     .sum-banner {
-        top: auto;
-        bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+        max-width: none;
+        margin-bottom: 10px;
     }
 }
 

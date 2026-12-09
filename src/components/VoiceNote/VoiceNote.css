@@ -1,0 +1,77 @@
+/* ── الملاحظات الصوتية في مهام اليوم ── */
+.vn-wrap { display: flex; align-items: center; gap: 8px; }
+.vn-mic-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 42px; height: 42px; flex: 0 0 42px;
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 10px;
+    background: var(--card-bg, #fff);
+    color: var(--button-bg, #16a34a);
+    cursor: pointer;
+}
+.vn-mic-btn:hover { background: rgba(22, 163, 74, 0.08); }
+.vn-mic-btn:disabled { opacity: .6; cursor: default; }
+
+.vn-recording {
+    display: inline-flex; align-items: center; gap: 8px;
+    height: 42px; padding: 0 8px 0 10px;
+    border: 1px solid rgba(220, 38, 38, .45);
+    border-radius: 10px;
+    background: rgba(220, 38, 38, .07);
+}
+.vn-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: #dc2626;
+    animation: vn-blink 1s infinite;
+}
+.vn-dot.near { animation-duration: .5s; }
+@keyframes vn-blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+.vn-timer { font-size: 13px; font-weight: 700; color: #b91c1c; font-variant-numeric: tabular-nums; }
+.vn-timer.near { color: #dc2626; }
+.vn-stop {
+    display: inline-flex; align-items: center; gap: 4px;
+    border: none; border-radius: 8px;
+    padding: 7px 9px;
+    background: #dc2626; color: #fff;
+    font-size: 13px; font-weight: 700; cursor: pointer;
+}
+
+.vn-error {
+    margin: 6px 0 0;
+    font-size: 12px; line-height: 1.5;
+    color: #b91c1c;
+}
+
+/* بند مهمة صوتية */
+.vn-item { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.vn-play {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px;
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 50%;
+    background: var(--card-bg, #fff);
+    color: var(--button-bg, #16a34a);
+    cursor: pointer;
+    flex: 0 0 26px;
+}
+.vn-play:hover { background: rgba(22, 163, 74, 0.08); }
+.vn-item-dur { font-size: 12px; color: var(--muted-text, #6b7280); font-variant-numeric: tabular-nums; }
+.vn-progress {
+    display: inline-block; width: 64px; height: 3px;
+    border-radius: 2px; background: rgba(22, 163, 74, .18);
+    overflow: hidden;
+}
+.vn-progress > span { display: block; height: 100%; background: var(--button-bg, #16a34a); transition: width .2s linear; }
+.vn-item-err { font-size: 11px; color: #b91c1c; }
+.vn-spin { animation: vn-rotate 1s linear infinite; }
+@keyframes vn-rotate { to { transform: rotate(360deg); } }
+
+@media (max-width: 640px) {
+    .vn-mic-btn { width: 44px; height: 44px; flex-basis: 44px; }
+    .vn-recording { height: 44px; }
+}
+
+/* الأيقونات جوه الأزرار: من غير ما تنضغط في الفليكس */
+.vn-mic-btn svg, .vn-stop svg { flex: 0 0 auto; width: 18px; height: 18px; }
+.vn-play svg { flex: 0 0 auto; width: 14px; height: 14px; }
+.vn-spin { flex: 0 0 auto; }

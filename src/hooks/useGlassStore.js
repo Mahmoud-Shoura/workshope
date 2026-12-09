@@ -753,6 +753,49 @@ function useGlassStoreInternal() {
         }
     };
 
+    // آخر طلب تحويل معلق لنشاط معيّن (بيظهر بعد إعادة التحميل كمان)
+    const getPendingPayment = async (subscriptionId) => {
+        if (!subscriptionId) return null;
+        try {
+            const { data, error } = await supabase
+                .from('payments')
+                .select('id, amount, method, transaction_ref, created_at, status')
+                .eq('subscription_id', subscriptionId)
+                .eq('status', 'pending_review')
+                .order('created_at', { ascending: false })
+                .limit(1)
+                .maybeSingle();
+            if (error) return null;
+            return data || null;
+        } catch {
+            return null;
+        }
+    };
+
+    // مراجعة تحويلات كل الأنشطة — محتاجة الدالتين في ملف الـ SQL
+    const adminListPendingPayments = async () => {
+        try {
+            const { data, error } = await supabase.rpc('admin_list_pending_payments');
+            if (error) return { ok: false, error: error.message, rows: [] };
+            return { ok: true, rows: data || [] };
+        } catch (e) {
+            return { ok: false, error: e.message, rows: [] };
+        }
+    };
+
+    const adminReviewPayment = async (paymentId, action) => {
+        try {
+            const { data, error } = await supabase.rpc('admin_review_payment', {
+                p_payment_id: paymentId,
+                p_action: action,
+            });
+            if (error) return { success: false, error: error.message };
+            return { success: true, result: data };
+        } catch (e) {
+            return { success: false, error: e.message };
+        }
+    };
+
     const getPendingPayments = async () => {
         if (!activeWorkshop || userRole !== 'owner') return [];
         const { data, error: pError } = await supabase
@@ -1036,6 +1079,9 @@ function useGlassStoreInternal() {
         logoutUser,
         createWorkshop,
         submitPayment,
+        getPendingPayment,
+        adminListPendingPayments,
+        adminReviewPayment,
         getPendingPayments,
         confirmPayment,
         getWorkshopMembers,

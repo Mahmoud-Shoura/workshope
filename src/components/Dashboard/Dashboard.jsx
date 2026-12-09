@@ -8,6 +8,8 @@ import {
     getTodayKey, formatTodoDateKey, loadAllTodos,
     addTodoItem, toggleTodoItem, deleteTodoItem
 } from '../../utils/dailyTodos';
+import { VoiceNoteButton, VoiceTaskItem, deleteVoiceNote } from '../VoiceNote/VoiceNote';
+import { TrialBanner } from '../Subscription/PlansPortal';
 import './Dashboard.css';
 
 const WEEKDAYS_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
@@ -19,7 +21,7 @@ const formatOrderDate = (d) => {
 };
 
 export function Dashboard({ onViewChange }) {
-    const { orders = [], glassTypes = [], activeWorkshop, userRole } = useGlassStore();
+    const { orders = [], glassTypes = [], activeWorkshop, userRole, subscription, submitPayment, getPendingPayment } = useGlassStore();
     const isEmployee = userRole === 'employee';
     const workshopId = activeWorkshop?.id;
 
@@ -66,7 +68,17 @@ export function Dashboard({ onViewChange }) {
     };
 
     const handleDeleteTodo = (id) => {
+        const item = todayTodos.find(t => t.id === id);
+        if (item && item.audioId) deleteVoiceNote(item.audioId);
         setAllTodos(deleteTodoItem(workshopId, todayKey, id));
+    };
+
+    // ملاحظة صوتية كمهمة: التسجيل على الجهاز، والمهمة في نفس القائمة
+    const handleVoiceSaved = ({ audioId, durationMs, sizeBytes }) => {
+        const updated = addTodoItem(workshopId, todayKey, 'تسجيل صوتي', {
+            kind: 'voice', audioId, durationMs, sizeBytes,
+        });
+        setAllTodos(updated);
     };
 
     // Filter orders by selected period
@@ -200,6 +212,13 @@ export function Dashboard({ onViewChange }) {
                 </div>
             </div>
 
+            <TrialBanner
+                subscription={subscription}
+                onSubmitPayment={submitPayment}
+                getPendingPayment={getPendingPayment}
+                workshopName={activeWorkshop?.name}
+            />
+
             {/* KPI Cards */}
             <div className="dash-kpi-grid">
                 {!isEmployee && (
@@ -291,6 +310,7 @@ export function Dashboard({ onViewChange }) {
                             onChange={(e) => setNewTodoText(e.target.value)}
                             className="todo-input"
                         />
+                        <VoiceNoteButton workshopId={workshopId} onSaved={handleVoiceSaved} />
                         <button type="submit" className="todo-add-btn" disabled={!newTodoText.trim()}>
                             <Plus size={18} />
                             <span>إضافة</span>
@@ -325,6 +345,7 @@ export function Dashboard({ onViewChange }) {
                                     <span className="todo-text" onClick={() => handleToggleTodo(item.id)}>
                                         {item.text}
                                     </span>
+                                    {item.kind === 'voice' && <VoiceTaskItem item={item} />}
                                     <button
                                         type="button"
                                         className="todo-del-btn"

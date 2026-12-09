@@ -1,8 +1,9 @@
 import React from 'react';
-import { LayoutDashboard, Calculator, Menu, History, Moon, Sun, LogOut, Settings, BarChart3, CheckSquare, Wallet, Scissors, Package, ChevronDown, Check, MoreHorizontal, PieChart } from 'lucide-react';
+import { LayoutDashboard, Calculator, Menu, History, Moon, Sun, LogOut, Settings, BarChart3, CheckSquare, Wallet, Scissors, Package, ChevronDown, Check, MoreHorizontal, PieChart, Percent } from 'lucide-react';
 import { useTheme } from '../ThemeProvider/ThemeProvider';
 import { useGlassStore } from '../../hooks/useGlassStore';
 import { newSummaryInfo } from '../../utils/summary';
+import { useCuttingEnabled } from '../../utils/workshopPrefs';
 import './Layout.css';
 
 // Declare NavItem as a static helper component outside of Layout to comply with react-hooks/static-components
@@ -30,6 +31,8 @@ export function Layout({ children, currentView, onViewChange }) {
     const [showExitToast, setShowExitToast] = React.useState(false);
     const [switcherOpen, setSwitcherOpen] = React.useState(false);
     const [switching, setSwitching] = React.useState(false);
+    // صفحة التقطيع بتظهر في القائمة بس لو مفعّلة من الإعدادات
+    const { enabled: cuttingEnabled } = useCuttingEnabled(activeWorkshop?.id);
 
     // بادچ «ملخص جديد» على زرار الملخص
     const [hasNewSummary, setHasNewSummary] = React.useState(false);
@@ -151,13 +154,23 @@ export function Layout({ children, currentView, onViewChange }) {
                         setSidebarOpen={setSidebarOpen}
                     />
                     <NavItem
-                        view="cutting"
-                        icon={Scissors}
-                        label="تقطيع الخامات"
+                        view="tax"
+                        icon={Percent}
+                        label="الزكاة والضريبة"
                         currentView={currentView}
                         onViewChange={onViewChange}
                         setSidebarOpen={setSidebarOpen}
                     />
+                    {cuttingEnabled && (
+                        <NavItem
+                            view="cutting"
+                            icon={Scissors}
+                            label="تقطيع الخامات"
+                            currentView={currentView}
+                            onViewChange={onViewChange}
+                            setSidebarOpen={setSidebarOpen}
+                        />
+                    )}
                     <NavItem
                         view="inventory"
                         icon={LayoutDashboard}
@@ -246,6 +259,7 @@ export function Layout({ children, currentView, onViewChange }) {
                     <span>
                         {currentView === 'dashboard' && 'لوحة الإحصائيات'}
                         {currentView === 'calculator' && 'الحاسبة'}
+                        {currentView === 'tax' && 'الزكاة والضريبة'}
                         {currentView === 'inventory' && 'المخزن'}
                         {currentView === 'stock' && 'المخزون'}
                         {currentView === 'history' && 'السجل'}
@@ -269,7 +283,7 @@ export function Layout({ children, currentView, onViewChange }) {
                     { view: 'history', icon: History, label: 'السجل' },
                     { view: 'cutting', icon: Scissors, label: 'التقطيع' },
                     { view: 'dashboard', icon: BarChart3, label: 'الإحصائيات' },
-                ].map(({ view, icon: Icon, label }) => (
+                ].filter(({ view }) => view !== 'cutting' || cuttingEnabled).map(({ view, icon: Icon, label }) => (
                     <button
                         key={view}
                         onClick={() => { onViewChange(view); setSidebarOpen(false); window.scrollTo({ top: 0 }); }}
@@ -281,7 +295,7 @@ export function Layout({ children, currentView, onViewChange }) {
                 ))}
                 <button
                     onClick={() => setSidebarOpen(true)}
-                    className={`layout-bottom-item ${['inventory', 'stock', 'debts', 'todos', 'settings', 'summary'].includes(currentView) ? 'active' : ''}`}
+                    className={`layout-bottom-item ${['inventory', 'stock', 'debts', 'todos', 'settings', 'summary', 'tax'].includes(currentView) ? 'active' : ''}`}
                 >
                     <MoreHorizontal size={22} />
                     <span>المزيد</span>

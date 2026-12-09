@@ -1405,3 +1405,9 @@
         color: black !important;
     }
 }
+/* زرار حاسبة الزكاة/الضريبة تحت الإجمالي */
+.tax-calc-row {
+    display: flex;
+    justify-content: flex-start;
+    margin-top: 10px;
+}

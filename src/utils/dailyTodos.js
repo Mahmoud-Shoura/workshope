@@ -39,7 +39,7 @@ export function saveAllTodos(workshopId, data) {
     }
 }
 
-export function addTodoItem(workshopId, dateKey, text) {
+export function addTodoItem(workshopId, dateKey, text, extra) {
     const clean = (text || '').trim();
     if (!clean) return loadAllTodos(workshopId);
     const all = loadAllTodos(workshopId);
@@ -48,7 +48,8 @@ export function addTodoItem(workshopId, dateKey, text) {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         text: clean,
         done: false,
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
+        ...(extra || {})
     };
     const updated = { ...all, [dateKey]: [newItem, ...list] };
     saveAllTodos(workshopId, updated);

@@ -15,11 +15,15 @@ import { ThemeProvider } from './components/ThemeProvider/ThemeProvider';
 import { LoginPage } from './components/LoginPage/LoginPage';
 import { LandingPage } from './components/LandingPage/LandingPage';
 import { SubscriptionBlock } from './components/Subscription/SubscriptionBlock';
+import { TaxCalculatorPage } from './components/TaxCalculator/TaxCalculator';
 import { useGlassStore, GlassStoreProvider } from './hooks/useGlassStore';
+import { useCuttingEnabled } from './utils/workshopPrefs';
 
 // Inner app that has access to the store
 function AppContent() {
-  const { currentUser, subscription, loading, invitesAccepted, clearInvitesAccepted } = useGlassStore();
+  const { currentUser, subscription, loading, invitesAccepted, clearInvitesAccepted, activeWorkshop } = useGlassStore();
+  // صفحة التقطيع ممكن تتقفل من الإعدادات (مقفولة افتراضياً)
+  const { enabled: cuttingEnabled, ready: cuttingReady } = useCuttingEnabled(activeWorkshop?.id);
   const [showAuth, setShowAuth] = useState(false);
   const wasLoggedIn = useRef(false);
 
@@ -33,7 +37,7 @@ function AppContent() {
     }
   }, [currentUser]);
 
-  const VALID_VIEWS = ['dashboard', 'summary', 'calculator', 'cutting', 'inventory', 'stock', 'history', 'debts', 'todos', 'settings'];
+  const VALID_VIEWS = ['dashboard', 'summary', 'calculator', 'tax', 'cutting', 'inventory', 'stock', 'history', 'debts', 'todos', 'settings'];
 
   const getInitialView = () => {
     const hash = window.location.hash.replace('#', '');
@@ -62,6 +66,14 @@ function AppContent() {
     window.location.hash = view;
     setCurrentView(view);
   };
+
+  // لو التقطيع مقفول، أي محاولة تفتحه بترجع للحاسبة
+  useEffect(() => {
+    if (cuttingReady && !cuttingEnabled && currentView === 'cutting') {
+      window.location.hash = 'dashboard';
+      setCurrentView('dashboard');
+    }
+  }, [cuttingReady, cuttingEnabled, currentView]);
 
   if (loading) {
     return (
@@ -133,16 +145,17 @@ function AppContent() {
           </button>
         </div>
       )}
-    <SummaryBanner onOpen={() => handleViewChange('summary')} />
     <Layout currentView={currentView} onViewChange={handleViewChange}>
+      <SummaryBanner onOpen={() => handleViewChange('summary')} />
       {currentView === 'dashboard' && <Dashboard onViewChange={handleViewChange} />}
       {currentView === 'summary' && <PeriodSummary onViewChange={handleViewChange} />}
       {currentView === 'calculator' && <Calculator />}
+      {currentView === 'tax' && <TaxCalculatorPage />}
       {currentView === 'inventory' && <GlassTypeManager />}
       {currentView === 'stock' && <Inventory />}
       {currentView === 'history' && <History onViewChange={handleViewChange} />}
       {currentView === 'debts' && <DebtBook />}
-      {currentView === 'cutting' && <CuttingOptimizer />}
+      {currentView === 'cutting' && cuttingEnabled && <CuttingOptimizer />}
       {currentView === 'todos' && <TodoLog onViewChange={handleViewChange} />}
       {currentView === 'settings' && <Settings />}
     </Layout>

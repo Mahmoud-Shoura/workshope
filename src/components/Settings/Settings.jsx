@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Save, Printer, Sliders, FileText, Users, CreditCard, Check, X, Plus, PieChart } from 'lucide-react';
+import { Save, Printer, Sliders, FileText, Users, CreditCard, Check, X, Plus, PieChart, Scissors } from 'lucide-react';
 import { useGlassStore } from '../../hooks/useGlassStore';
+import { SubscriptionPlans, AdminPaymentsReview } from '../Subscription/PlansPortal';
 import { PERIOD_KINDS, getStoredPeriod, loadSummaryPeriod, saveSummaryPeriod } from '../../utils/summary';
+import { useCuttingEnabled, saveCuttingEnabled } from '../../utils/workshopPrefs';
 import './Settings.css';
 
 // خطط الاشتراك: المدة بالأيام + ربط المبلغ بالخطة (نفس منطق الـ webhook)
@@ -38,6 +40,10 @@ export function Settings() {
         updateMemberRole,
         removeMember,
         getMyWorkshopsWithSubscriptions,
+        submitPayment,
+        getPendingPayment,
+        adminListPendingPayments,
+        adminReviewPayment,
         currentUser
     } = useGlassStore();
 
@@ -95,6 +101,15 @@ export function Settings() {
     };
 
     const [savedSuccessfully, setSavedSuccessfully] = useState(false);
+
+    // إظهار/إخفاء صفحة تقطيع الخامات — مقفولة افتراضياً، والاختيار لكل نشاط
+    const { enabled: cuttingOn } = useCuttingEnabled(activeWorkshop?.id);
+    const [cuttingNote, setCuttingNote] = useState('');
+    const toggleCutting = async () => {
+        const res = await saveCuttingEnabled(activeWorkshop?.id, !cuttingOn);
+        setCuttingNote(res.ok ? '' : 'الاختيار محفوظ على الجهاز ده. شغّل ملف الـSQL المرفق عشان يتحفظ لكل الأجهزة.');
+    };
+
     const [showCreateWorkshop, setShowCreateWorkshop] = useState(!activeWorkshop);
     const [newWorkshopName, setNewWorkshopName] = useState('');
     const [workshopLoading, setWorkshopLoading] = useState(false);
@@ -486,6 +501,32 @@ export function Settings() {
                         </small>
                     </div>
 
+                    <div className="settings-card">
+                        <div className="card-header">
+                            <Scissors className="card-icon" size={20} />
+                            <h3>تقطيع الخامات</h3>
+                        </div>
+                        <p className="settings-hint-line">
+                            لو مش بتستخدم التقطيع، اقفله. بيتشال من القائمة وبيتقفل، ومفيش أي شغل تقطيع محفوظ بيتأثر.
+                        </p>
+                        <button
+                            type="button"
+                            className={`cutting-toggle ${cuttingOn ? 'on' : ''}`}
+                            onClick={toggleCutting}
+                            disabled={userRole === 'employee'}
+                            aria-pressed={cuttingOn}
+                        >
+                            <span className="cutting-toggle-track"><span className="cutting-toggle-knob" /></span>
+                            <span>{cuttingOn ? 'التقطيع ظاهر في القائمة' : 'التقطيع مقفول'}</span>
+                        </button>
+                        <small className="settings-hint-line cutting-note">
+                            {cuttingOn
+                                ? 'الصفحة ظاهرة في القائمة والشغل المحفوظ زي ما هو.'
+                                : 'مقفول افتراضياً. تقدر تشغله في أي وقت من هنا.'}
+                            {cuttingNote ? ` ${cuttingNote}` : ''}
+                        </small>
+                    </div>
+
                     <div className="settings-actions">
                         <button type="submit" className="btn-save-settings" disabled={userRole === 'employee'}>
                             <Save size={18} />
@@ -610,6 +651,16 @@ export function Settings() {
                     </div>
                 )}
             </div>
+
+            {/* الخطط والاشتراك (صاحب النشاط) */}
+            {isOwner && activeSub && (
+                <SubscriptionPlans
+                    subscription={activeSub}
+                    onSubmitPayment={submitPayment}
+                    getPendingPayment={getPendingPayment}
+                    workshopName={activeWorkshop?.name}
+                />
+            )}
 
             {/* Owner/Subscription Portal (Only visible to Workshop Owner) */}
             {isOwner && (
@@ -737,6 +788,11 @@ export function Settings() {
                             </div>
                         </div>
                     </div>
+
+                    <AdminPaymentsReview
+                        adminListPendingPayments={adminListPendingPayments}
+                        adminReviewPayment={adminReviewPayment}
+                    />
 
                     {/* Subscription & Platform Payments (Admin Simulation) */}
                     <div className="owner-card">

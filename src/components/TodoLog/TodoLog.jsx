@@ -7,6 +7,7 @@ import {
     getTodayKey, formatTodoDateKey, loadAllTodos,
     addTodoItem, toggleTodoItem, deleteTodoItem
 } from '../../utils/dailyTodos';
+import { VoiceTaskItem, deleteVoiceNote } from '../VoiceNote/VoiceNote';
 import './TodoLog.css';
 
 export function TodoLog({ onViewChange }) {
@@ -36,6 +37,8 @@ export function TodoLog({ onViewChange }) {
 
     const handleDelete = (dateKey, id) => {
         if (window.confirm('حذف هذه المهمة من السجل؟')) {
+            const item = (allTodos[dateKey] || []).find(t => t.id === id);
+            if (item && item.audioId) deleteVoiceNote(item.audioId);
             setAllTodos(deleteTodoItem(workshopId, dateKey, id));
         }
     };
@@ -191,6 +194,7 @@ export function TodoLog({ onViewChange }) {
                                         </button>
                                         <div className="todolog-item-body" onClick={() => handleToggle(day.dateKey, item.id)}>
                                             <span className="todolog-item-text">{item.text}</span>
+                                            {item.kind === 'voice' && <VoiceTaskItem item={item} />}
                                             {item.createdAt && (
                                                 <span className="todolog-item-time">
                                                     {new Date(item.createdAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
