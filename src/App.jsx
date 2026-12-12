@@ -14,6 +14,8 @@ import { SummaryBanner } from './components/Summary/SummaryBanner';
 import { ThemeProvider } from './components/ThemeProvider/ThemeProvider';
 import { LoginPage } from './components/LoginPage/LoginPage';
 import { LandingPage } from './components/LandingPage/LandingPage';
+import LegalPage from './legal/LegalPage.jsx';
+import { LEGAL_SLUGS } from './legal/legalContent.js';
 import { SubscriptionBlock } from './components/Subscription/SubscriptionBlock';
 import { TaxCalculatorPage } from './components/TaxCalculator/TaxCalculator';
 import { useGlassStore, GlassStoreProvider } from './hooks/useGlassStore';
@@ -40,7 +42,7 @@ function AppContent() {
   const VALID_VIEWS = ['dashboard', 'summary', 'calculator', 'tax', 'cutting', 'inventory', 'stock', 'history', 'debts', 'todos', 'settings'];
 
   const getInitialView = () => {
-    const hash = window.location.hash.replace('#', '');
+    const hash = window.location.hash.replace('#', '').split('?')[0];
     return VALID_VIEWS.includes(hash) ? hash : 'calculator';
   };
 
@@ -48,7 +50,10 @@ function AppContent() {
 
   useEffect(() => {
     const handleHashChange = () => {
-      const hash = window.location.hash.replace('#', '');
+      // الهاش ممكن يكون فيه باراميترز زي #history?c=اسم العميل، والصفحة هي الجزء الأول بس
+      const hash = window.location.hash.replace('#', '').split('?')[0];
+      // الشروط والخصوصية والاسترجاع بتفتح فوق التطبيق، مش صفحات جواه
+      if (LEGAL_SLUGS.includes(hash)) return;
       if (VALID_VIEWS.includes(hash)) {
         setCurrentView(hash);
       } else if (!hash) {
@@ -168,6 +173,7 @@ function App() {
     <ThemeProvider>
       <GlassStoreProvider>
         <AppContent />
+        <LegalPage />
       </GlassStoreProvider>
     </ThemeProvider>
   );

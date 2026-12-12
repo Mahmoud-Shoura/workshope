@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { orderTotal, orderDeposit, orderPaid, orderRemaining } from '../../utils/orderMoney';
 import {
     TrendingUp, Wallet, AlertCircle, FileText, Users, Layers,
     CheckSquare, Square, Plus, Trash2, Calendar, ArrowLeft, CheckCircle2, Clock
@@ -20,12 +21,38 @@ const formatOrderDate = (d) => {
     return `${WEEKDAYS_AR[dt.getDay()]} ${dt.toLocaleDateString('ar-EG')}`;
 };
 
+const DASH_PERIODS = ['today', 'week', 'month', 'all'];
+const dashPeriodKey = (workshopId) => `dash_period_${workshopId || 'default'}`;
+
+function readDashPeriod(workshopId) {
+    try {
+        const saved = localStorage.getItem(dashPeriodKey(workshopId));
+        if (DASH_PERIODS.includes(saved)) return saved;
+    } catch {
+        // ignore
+    }
+    return 'all';
+}
+
 export function Dashboard({ onViewChange }) {
     const { orders = [], glassTypes = [], activeWorkshop, userRole, subscription, submitPayment, getPendingPayment } = useGlassStore();
     const isEmployee = userRole === 'employee';
     const workshopId = activeWorkshop?.id;
 
-    const [period, setPeriod] = useState('all'); // 'today' | 'week' | 'month' | 'all'
+    // فترة الداشبورد بتتحفظ على الجهاز لكل نشاط، عشان تفتح على نفس الفترة اللي سايبها
+    const [period, setPeriodState] = useState(() => readDashPeriod(workshopId));
+    const setPeriod = (next) => {
+        setPeriodState(next);
+        try {
+            localStorage.setItem(dashPeriodKey(workshopId), next);
+        } catch {
+            // ignore
+        }
+    };
+
+    useEffect(() => {
+        setPeriodState(readDashPeriod(workshopId));
+    }, [workshopId]);
     const [todayKey, setTodayKey] = useState(getTodayKey);
     const [allTodos, setAllTodos] = useState(() => loadAllTodos(workshopId));
     const [newTodoText, setNewTodoText] = useState('');
@@ -51,6 +78,25 @@ export function Dashboard({ onViewChange }) {
             window.removeEventListener('focus', checkDay);
         };
     }, [todayKey, workshopId]);
+
+    // كارت الرقم بيفتح الصفحة اللي فيه تفاصيله
+    const kpiProps = (tone, view, hint) => ({
+        className: `dash-kpi-card ${tone}${onViewChange ? ' kpi-clickable' : ''}`,
+        ...(onViewChange
+            ? {
+                role: 'button',
+                tabIndex: 0,
+                title: hint,
+                onClick: () => onViewChange(view),
+                onKeyDown: (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onViewChange(view);
+                    }
+                },
+            }
+            : {}),
+    });
 
     const todayTodos = useMemo(() => allTodos[todayKey] || [], [allTodos, todayKey]);
     const todayDoneCount = todayTodos.filter(t => t.done).length;
@@ -117,12 +163,10 @@ export function Dashboard({ onViewChange }) {
         const customerMap = {};
 
         filteredOrders.forEach(order => {
-            const total = Number(order.total_cost || order.totalCost || 0);
-            const dep = Number(order.deposit || 0);
-            const rem = order.remaining_balance !== undefined
-                ? Number(order.remaining_balance)
-                : (order.remainingBalance !== undefined ? Number(order.remainingBalance) : Math.max(0, total - dep));
-            const paid = Math.max(0, total - rem);
+            const total = orderTotal(order);
+            const dep = orderDeposit(order);
+            const rem = orderRemaining(order);
+            const paid = orderPaid(order);
 
             totalRevenue += total;
             totalCollected += paid;
@@ -223,7 +267,7 @@ export function Dashboard({ onViewChange }) {
             <div className="dash-kpi-grid">
                 {!isEmployee && (
                     <>
-                        <div className="dash-kpi-card kpi-blue">
+                        <div {...kpiProps('kpi-blue', 'summary', 'افتح ملخص الفترة')}>
                             <div className="kpi-icon"><TrendingUp size={22} /></div>
                             <div className="kpi-info">
                                 <span className="kpi-label">إجمالي المبيعات</span>
@@ -232,7 +276,7 @@ export function Dashboard({ onViewChange }) {
                             </div>
                         </div>
 
-                        <div className="dash-kpi-card kpi-green">
+                        <div {...kpiProps('kpi-green', 'history', 'افتح السجل')}>
                             <div className="kpi-icon"><Wallet size={22} /></div>
                             <div className="kpi-info">
                                 <span className="kpi-label">إجمالي المحصّل</span>
@@ -241,7 +285,7 @@ export function Dashboard({ onViewChange }) {
                             </div>
                         </div>
 
-                        <div className="dash-kpi-card kpi-red">
+                        <div {...kpiProps('kpi-red', isEmployee ? 'history' : 'debts', isEmployee ? 'افتح السجل' : 'افتح دفتر الديون')}>
                             <div className="kpi-icon"><AlertCircle size={22} /></div>
                             <div className="kpi-info">
                                 <span className="kpi-label">المتبقي عند العملاء</span>
@@ -252,7 +296,7 @@ export function Dashboard({ onViewChange }) {
                     </>
                 )}
 
-                <div className="dash-kpi-card kpi-purple">
+                <div {...kpiProps('kpi-purple', 'history', 'افتح السجل')}>
                     <div className="kpi-icon"><FileText size={22} /></div>
                     <div className="kpi-info">
                         <span className="kpi-label">حالة الفواتير</span>
@@ -261,7 +305,7 @@ export function Dashboard({ onViewChange }) {
                     </div>
                 </div>
 
-                <div className="dash-kpi-card kpi-teal">
+                <div {...kpiProps('kpi-teal', 'history', 'افتح السجل')}>
                     <div className="kpi-icon"><Layers size={22} /></div>
                     <div className="kpi-info">
                         <span className="kpi-label">إجمالي الشغل</span>
@@ -270,7 +314,7 @@ export function Dashboard({ onViewChange }) {
                     </div>
                 </div>
 
-                <div className="dash-kpi-card kpi-amber">
+                <div {...kpiProps('kpi-amber', 'history', 'افتح السجل')}>
                     <div className="kpi-icon"><Users size={22} /></div>
                     <div className="kpi-info">
                         <span className="kpi-label">العملاء</span>
@@ -279,6 +323,10 @@ export function Dashboard({ onViewChange }) {
                     </div>
                 </div>
             </div>
+
+            {onViewChange && (
+                <p className="dash-kpi-hint">اضغط على أي رقم تفتح تفاصيله.</p>
+            )}
 
             {/* Main Grid: Daily To-Do Widget + Analytics */}
             <div className="dash-main-grid">
@@ -458,11 +506,9 @@ export function Dashboard({ onViewChange }) {
                             {stats.recentOrders.map(order => {
                                 const serial = order.serialNumber || order.serial_number || '';
                                 const cust = order.customer_name || order.customerName || 'عميل نقدي';
-                                const total = Number(order.total_cost || order.totalCost || 0);
-                                const dep = Number(order.deposit || 0);
-                                const rem = order.remaining_balance !== undefined
-                                    ? Number(order.remaining_balance)
-                                    : Math.max(0, total - dep);
+                                const total = orderTotal(order);
+                                const dep = orderDeposit(order);
+                                const rem = orderRemaining(order);
                                 const isPaid = rem <= 0.01;
                                 return (
                                     <div key={order.id} className="dash-rank-row">

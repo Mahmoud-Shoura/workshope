@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Search, MessageCircle, Wallet, AlertCircle, X } from 'lucide-react';
 import { useGlassStore } from '../../hooks/useGlassStore';
+import { orderRemaining } from '../../utils/orderMoney';
 import './DebtBook.css';
 
 // دفتر الديون: يجمع المتبقي على كل عميل من الفواتير الموجودة
@@ -11,6 +12,9 @@ const formatPhone = (raw) => {
     phone = phone.replace(/^\+/, '');
     return phone || null;
 };
+
+// نفس تنسيق الأرقام اللي في باقي الصفحات: فاصلة آلاف، ومن غير كسور لو الرقم صحيح
+const formatMoney = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
 export function DebtBook() {
     const { orders = [], printSettings, userRole } = useGlassStore();
@@ -23,10 +27,7 @@ export function DebtBook() {
         (orders || []).forEach((o) => {
             const name = (o.customer_name || o.customerName || '').trim();
             if (!name) return;
-            const total = Number(o.total_cost || o.totalCost || 0);
-            const remaining = o.remaining_balance != null
-                ? Number(o.remaining_balance)
-                : Math.max(0, total - Number(o.deposit || 0));
+            const remaining = orderRemaining(o);
             if (!map.has(name)) {
                 map.set(name, { name, remaining: 0, phone: null, invoices: 0 });
             }
@@ -57,6 +58,11 @@ export function DebtBook() {
         () => filtered.reduce((sum, d) => sum + d.remaining, 0),
         [filtered]
     );
+
+    // فتح فواتير العميل في السجل (السجل بيقرأ اسم العميل من الهاش)
+    const openCustomer = (name) => {
+        window.location.hash = 'history?c=' + encodeURIComponent(name);
+    };
 
     const buildReminderMessage = (debtor) => {
         const workshopName = printSettings?.workshop_name || 'النشاط';
@@ -112,9 +118,13 @@ export function DebtBook() {
 
             <div className="debtbook-total-card">
                 <span className="debtbook-total-label">إجمالي المبالغ المستحقة على العملاء</span>
-                <strong className="debtbook-total-value">{grandTotal.toFixed(2)} ج.م</strong>
+                <strong className="debtbook-total-value">{formatMoney(grandTotal)} ج.م</strong>
                 <span className="debtbook-total-count">{filtered.length} عميل عليهم مستحقات</span>
             </div>
+
+            {filtered.length > 0 && (
+                <p className="debtbook-hint">اضغط على أي عميل تفتح فواتيره وتشوف المتبقي جاي من إيه.</p>
+            )}
 
             {filtered.length === 0 ? (
                 <div className="debtbook-empty">
@@ -124,7 +134,20 @@ export function DebtBook() {
             ) : (
                 <div className="debtbook-list">
                     {filtered.map((d) => (
-                        <div key={d.name} className="debtbook-row">
+                        <div
+                            key={d.name}
+                            className="debtbook-row debtbook-row-clickable"
+                            role="button"
+                            tabIndex={0}
+                            title={`افتح فواتير ${d.name}`}
+                            onClick={() => openCustomer(d.name)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    openCustomer(d.name);
+                                }
+                            }}
+                        >
                             <div className="debtbook-row-info">
                                 <strong className="debtbook-row-name">{d.name}</strong>
                                 <span className="debtbook-row-meta">
@@ -138,7 +161,7 @@ export function DebtBook() {
                                 </span>
                             </div>
                             <div className="debtbook-row-side">
-                                <strong className="debtbook-row-amount">{d.remaining.toFixed(2)} ج.م</strong>
+                                <strong className="debtbook-row-amount">{formatMoney(d.remaining)} ج.م</strong>
                                 {d.phone ? (
                                     <a
                                         className="debtbook-whatsapp-btn"
@@ -146,6 +169,7 @@ export function DebtBook() {
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         title="إرسال تذكير واتساب"
+                                        onClick={(e) => e.stopPropagation()}
                                     >
                                         <MessageCircle size={16} />
                                         تذكير واتساب

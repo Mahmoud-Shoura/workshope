@@ -241,3 +241,37 @@
 .dark .debtbook-row-amount {
   color: #ff6b6b;
 }
+
+/* صف قابل للضغط: بيفتح فواتير العميل في السجل */
+.debtbook-row-clickable {
+    cursor: pointer;
+    transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+
+.debtbook-row-clickable:hover {
+    border-color: var(--primary-color, #16a34a);
+    box-shadow: 0 4px 14px var(--shadow, rgba(0, 0, 0, 0.08));
+    transform: translateY(-1px);
+}
+
+.debtbook-row-clickable:active {
+    transform: translateY(0);
+}
+
+.debtbook-row-clickable:focus-visible {
+    outline: 2px solid var(--primary-color, #16a34a);
+    outline-offset: 2px;
+}
+
+.debtbook-hint {
+    margin: 0 4px 10px;
+    font-size: 12px;
+    color: var(--muted-text, #6b7280);
+    text-align: right;
+}
+
+@media (max-width: 640px) {
+    .debtbook-hint {
+        font-size: 11.5px;
+    }
+}

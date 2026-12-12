@@ -1,6 +1,7 @@
 import React from 'react';
 import { useGlassStore } from '../../hooks/useGlassStore';
 import { SubscriptionPlans } from './PlansPortal';
+import FooterLinks from '../../legal/FooterLinks.jsx';
 import './SubscriptionBlock.css';
 
 // الشاشة اللي بتظهر لما الاشتراك ينتهي — بتمنع الشغل لحد ما يتم التجديد
@@ -47,6 +48,8 @@ export function SubscriptionBlock() {
                     workshopName={activeWorkshop?.name}
                     variant="blocking"
                 />
+
+                <FooterLinks variant="inline" />
 
                 <button className="sub-logout-btn" onClick={logoutUser}>تسجيل الخروج</button>
             </div>

@@ -458,3 +458,30 @@
         font-size: 12px;
     }
 }
+
+/* كروت الأرقام بقت تتفتح: مؤشر واضح + حركة خفيفة + تركيز بالكيبورد */
+.dash-kpi-card.kpi-clickable {
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.dash-kpi-card.kpi-clickable:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+}
+
+.dash-kpi-card.kpi-clickable:active {
+    transform: translateY(0);
+}
+
+.dash-kpi-card.kpi-clickable:focus-visible {
+    outline: 2px solid var(--button-bg, #16a34a);
+    outline-offset: 2px;
+}
+
+.dash-kpi-hint {
+    margin: -6px 0 14px;
+    font-size: 11.5px;
+    opacity: 0.6;
+    text-align: right;
+}

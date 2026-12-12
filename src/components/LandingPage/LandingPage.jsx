@@ -2,6 +2,7 @@ import React from 'react';
 import './LandingPage.css';
 import { Ruler, Wallet, Users, RefreshCw, Check } from 'lucide-react';
 import { SITE_NAME, SITE_URL, SITE_URL_TEXT } from '../../utils/site';
+import FooterLinks from '../../legal/FooterLinks.jsx';
 
 export function LandingPage({ onGetStarted }) {
     return (
@@ -102,6 +103,12 @@ export function LandingPage({ onGetStarted }) {
             <section id="plans" className="landing-pricing">
                 <h2 className="section-title">خطط أسعار مرنة ومناسبة لعملك</h2>
                 <p className="pricing-desc">جميع الخطط تشمل فترة تجريبية مجانية لمدة 7 أيام بكامل الصلاحيات</p>
+                <div className="pricing-offer">
+                    <span className="pricing-offer-tag">عرض الإطلاق</span>
+                    <p className="pricing-offer-text">
+                        أول مرة تشترك في <strong>الخطة الشهرية</strong>، ليك <strong>٦ شهور مجاناً</strong> بعد الشهر اللي دفعته.
+                    </p>
+                </div>
                 <div className="plans-grid">
                     <div className="plan-card">
                         <span className="plan-badge">أسبوعي</span>
@@ -121,6 +128,7 @@ export function LandingPage({ onGetStarted }) {
                         <h3>الخطة الشهرية</h3>
                         <div className="plan-price">1000 <span className="currency">جنيه مصري</span></div>
                         <ul className="plan-features">
+                            <li className="plan-feature-offer">أول اشتراك شهري: ٦ شهور مجاناً</li>
                             <li>تجربة مجانية 7 أيام</li>
                             <li>حسابات وطلبات غير محدودة</li>
                             <li>إضافة عدد غير محدود من الموظفين</li>
@@ -143,11 +151,15 @@ export function LandingPage({ onGetStarted }) {
                         <button className="plan-btn" onClick={onGetStarted}>اختر الخطة السنوية</button>
                     </div>
                 </div>
+                <p className="pricing-fineprint">
+                    عرض الست شهور لمرة واحدة لكل نشاط، وبيتضاف بعد تأكيد تحويل أول شهر في الخطة الشهرية، ومش بيتجدد ومش بيتحوّل لخطة تانية.
+                </p>
             </section>
 
             {/* Footer */}
             <footer className="landing-footer">
                 <p>© {new Date().getFullYear()} {SITE_NAME}. جميع الحقوق محفوظة.</p>
+                <FooterLinks />
                 <p className="landing-footer-site"><a href={SITE_URL} dir="ltr">{SITE_URL_TEXT}</a></p>
             </footer>
         </div>

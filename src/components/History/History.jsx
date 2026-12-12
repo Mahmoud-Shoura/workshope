@@ -2,17 +2,18 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
     MessageCircle, ArrowRight, Trash2, Search, User, Phone,
-    Edit2, CheckCircle, Printer, Square, CheckSquare, XCircle, X, Loader2
+    Edit2, CheckCircle, Printer, Square, CheckSquare, XCircle, X, Loader2, Wallet
 } from 'lucide-react';
 import { useGlassStore } from '../../hooks/useGlassStore';
 import { PrintSheetModal } from '../PrintSheet/PrintSheetModal';
 import { shareInvoicePdf } from '../../utils/pdfShare';
 import { SITE_URL_TEXT } from '../../utils/site';
-import { toastError, toastInfo } from '../Toast/toast';
+import { toastError, toastInfo, toastSuccess } from '../Toast/toast';
 import { errorText } from '../../utils/errorText';
 import { SITE_URL } from '../../utils/site';
 import qrSiteUrl from '../../assets/qr-site.png?inline';
 import { serialLabel } from '../../utils/serial';
+import { orderTotal, orderDeposit, orderPaid, orderRemaining } from '../../utils/orderMoney';
 import { hueForSerial } from '../../utils/tint';
 import '../../utils/tint.css';
 import './History.css';
@@ -52,11 +53,9 @@ function MultiPrintModal({ orders, onClose, printSettings }) {
 
     // ملخص كل الفواتير المحددة (بيتحط في آخر صفحة)
     const summaryRows = orders.map((o, i) => {
-        const total = Number(o.total_cost || o.totalCost || 0);
-        const dep = Number(o.deposit || 0);
-        const rem = o.remaining_balance !== undefined
-            ? Number(o.remaining_balance)
-            : (o.remainingBalance !== undefined ? Number(o.remainingBalance) : Math.max(0, total - dep));
+        const total = orderTotal(o);
+        const dep = orderDeposit(o);
+        const rem = orderRemaining(o);
         return {
             serial: o.serialNumber || o.serial_number || `#${i + 1}`,
             date: o.date,
@@ -139,11 +138,9 @@ function MultiPrintModal({ orders, onClose, printSettings }) {
                         const customerName = order.customer_name || order.customerName || 'عميل نقدي';
                         const phone = order.customer_phone || order.phoneNumber || '';
                         const serial = order.serialNumber || order.serial_number || '';
-                        const totalCost = Number(order.total_cost || order.totalCost || 0);
-                        const dep = Number(order.deposit || 0);
-                        const rem = order.remaining_balance !== undefined
-                            ? Number(order.remaining_balance)
-                            : Math.max(0, totalCost - dep);
+                        const totalCost = orderTotal(order);
+                        const dep = orderDeposit(order);
+                        const rem = orderRemaining(order);
                         const baseCost = order.baseCost ?? order.base_cost ?? 0;
                         const totalArea = order.totalArea ?? order.total_area ?? 0;
                         const adjustments = (order.adjustments || []).filter(a => a.id !== PREV_BALANCE_ID);
@@ -296,6 +293,152 @@ function MultiPrintModal({ orders, onClose, printSettings }) {
     );
 }
 
+/* ─────────────────────────────────────────────────────
+   Record Payment Modal — تسجيل دفعة من غير تعديل الفاتورة
+   بيكتب في نفس payment_history اللي سجل الدفعات بيقرأ منه
+───────────────────────────────────────────────────── */
+const orderSerial = (order) => order?.serialNumber || order?.serial_number || '—';
+
+function RecordPaymentModal({ customer, onClose }) {
+    const { updateOrderPayment } = useGlassStore();
+    const openOrders = (customer?.orders || []).filter(o => orderRemaining(o) > 0.01);
+    const [orderId, setOrderId] = useState(openOrders[0]?.id || '');
+    const [amount, setAmount] = useState('');
+    const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+    const [note, setNote] = useState('');
+    const [error, setError] = useState('');
+    const [saving, setSaving] = useState(false);
+    const amountRef = useRef(null);
+
+    useEffect(() => { amountRef.current?.focus(); }, []);
+
+    // Esc يقفل النافذة زي باقي نوافذ الموقع
+    useEffect(() => {
+        const onKey = (e) => { if (e.key === 'Escape' && !saving) onClose(); };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [saving, onClose]);
+
+    const selected = openOrders.find(o => o.id === orderId) || openOrders[0] || null;
+    const selectedRemaining = selected ? orderRemaining(selected) : 0;
+
+    const handleSave = async () => {
+        if (!selected) { setError('مفيش فاتورة عليها مبلغ متبقي.'); return; }
+        const value = Number(String(amount).replace(/,/g, '').trim());
+        if (!Number.isFinite(value) || value <= 0) { setError('اكتب مبلغ أكبر من صفر.'); return; }
+        if (value > selectedRemaining + 0.009) {
+            setError(`المبلغ أكبر من المتبقي على الفاتورة (${selectedRemaining.toLocaleString()} ج.م).`);
+            return;
+        }
+        setSaving(true);
+        setError('');
+        const isoDate = date ? new Date(date + 'T12:00:00').toISOString() : new Date().toISOString();
+        const res = await updateOrderPayment(selected.id, {
+            amount: value,
+            note: note.trim() || 'دفعة',
+            date: isoDate,
+        });
+        setSaving(false);
+        if (!res?.ok) {
+            setError('الدفعة ماتسجلتش. جرّب تاني.');
+            toastError('تسجيل الدفعة ماحصلش: ' + (res?.errorText || 'خطأ غير معروف'));
+            return;
+        }
+        toastSuccess(`تم تسجيل دفعة ${value.toLocaleString()} ج.م على الفاتورة \u2066${orderSerial(selected)}\u2067`);
+        onClose();
+    };
+
+    return createPortal(
+        <div className="pay-modal-overlay" onClick={e => { if (e.target === e.currentTarget && !saving) onClose(); }}>
+            <div className="pay-modal" role="dialog" aria-modal="true" aria-label="تسجيل دفعة">
+                <div className="pay-modal-head">
+                    <h3>تسجيل دفعة — {customer?.customerName}</h3>
+                    <button type="button" className="pay-modal-close" onClick={onClose} disabled={saving} aria-label="إغلاق">
+                        <X size={18} />
+                    </button>
+                </div>
+
+                <div className="pay-modal-body">
+                    {openOrders.length === 0 ? (
+                        <p className="pay-modal-empty">مفيش فواتير عليها مبلغ متبقي للعميل ده.</p>
+                    ) : (
+                        <>
+                            <label className="pay-field">
+                                <span>الفاتورة</span>
+                                <select value={selected?.id || ''} onChange={e => { setOrderId(e.target.value); setError(''); }}>
+                                    {openOrders.map(o => (
+                                        <option key={o.id} value={o.id}>
+                                            {`\u2066${orderSerial(o)}\u2067 — متبقي ${orderRemaining(o).toLocaleString()} ج.م`}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+
+                            <label className="pay-field">
+                                <span>المبلغ (ج.م)</span>
+                                <div className="pay-amount-row">
+                                    <input
+                                        ref={amountRef}
+                                        type="number"
+                                        inputMode="decimal"
+                                        min="0"
+                                        step="0.01"
+                                        placeholder="0"
+                                        value={amount}
+                                        onChange={e => { setAmount(e.target.value); setError(''); }}
+                                        onKeyDown={e => { if (e.key === 'Enter') handleSave(); }}
+                                    />
+                                    <button
+                                        type="button"
+                                        className="pay-fill-remaining"
+                                        onClick={() => { setAmount(String(selectedRemaining)); setError(''); }}
+                                    >
+                                        المتبقي كله ({selectedRemaining.toLocaleString()})
+                                    </button>
+                                </div>
+                            </label>
+
+                            <label className="pay-field">
+                                <span>التاريخ</span>
+                                <input type="date" value={date} onChange={e => setDate(e.target.value)} />
+                            </label>
+
+                            <label className="pay-field">
+                                <span>البيان (اختياري)</span>
+                                <input
+                                    type="text"
+                                    placeholder="دفعة نقدية / تحويل / فودافون كاش"
+                                    value={note}
+                                    onChange={e => setNote(e.target.value)}
+                                    maxLength={60}
+                                />
+                            </label>
+
+                            <p className="pay-modal-hint">
+                                الدفعة بتتحفظ على الفاتورة وفي سجل دفعات العميل، والمتبقي في الفاتورة وفي دفتر الديون بيتحدثوا معاها.
+                            </p>
+                        </>
+                    )}
+                    {error && <p className="pay-modal-error">{error}</p>}
+                </div>
+
+                <div className="pay-modal-actions">
+                    <button type="button" className="btn-pay-cancel" onClick={onClose} disabled={saving}>إلغاء</button>
+                    <button
+                        type="button"
+                        className="btn-pay-save"
+                        onClick={handleSave}
+                        disabled={saving || openOrders.length === 0}
+                    >
+                        {saving ? 'بيسجل...' : 'حفظ الدفعة'}
+                    </button>
+                </div>
+            </div>
+        </div>,
+        document.body
+    );
+}
+
 /* ═══════════════════════════════════════════════════
    Main History Component
 ═══════════════════════════════════════════════════ */
@@ -305,6 +448,7 @@ export function History({ onViewChange }) {
     const [selectedCustomerName, setSelectedCustomerName] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [printSheetOrder, setPrintSheetOrder] = useState(null);
+    const [showPaymentModal, setShowPaymentModal] = useState(false);
 
     // Multi-select state
     const [selectedOrderIds, setSelectedOrderIds] = useState(new Set());
@@ -313,6 +457,41 @@ export function History({ onViewChange }) {
 
     const searchRef = useRef(null);
     const lastScrollY = useRef(0);
+
+    // deep link من دفتر الديون: #history?c=<اسم العميل> يفتح العميل على طول
+    const [pendingCustomer, setPendingCustomer] = useState(null);
+
+    useEffect(() => {
+        const readCustomerParam = () => {
+            const raw = (window.location.hash || '').replace(/^#/, '');
+            const q = raw.indexOf('?');
+            if (q === -1) return;
+            const name = new URLSearchParams(raw.slice(q + 1)).get('c');
+            if (name) setPendingCustomer(name);
+        };
+        readCustomerParam();
+        window.addEventListener('hashchange', readCustomerParam);
+        return () => window.removeEventListener('hashchange', readCustomerParam);
+    }, []);
+
+    useEffect(() => {
+        if (!pendingCustomer || !orders || orders.length === 0) return;
+        setSearchQuery('');
+        setSelectedCustomerName(pendingCustomer);
+        setPendingCustomer(null);
+    }, [pendingCustomer, orders]);
+
+    // الرجوع لقايمة العملاء: بنشيل اسم العميل من الهاش كمان عشان الريلود ميفتحهوش تاني
+    const backToCustomerList = () => {
+        setSelectedCustomerName(null);
+        if ((window.location.hash || '').indexOf('?') !== -1) {
+            try {
+                window.history.replaceState(null, '', window.location.pathname + window.location.search + '#history');
+            } catch {
+                /* لو المتصفح رفض، القايمة بتفضل ظاهرة عادي */
+            }
+        }
+    };
 
     // إخفاء شريط البحث عند النزول وإظهاره عند الصعود (في قائمة العملاء فقط)
     useEffect(() => {
@@ -347,11 +526,9 @@ export function History({ onViewChange }) {
     const buildWhatsAppMessage = (order) => {
         const workshopName = printSettings?.workshop_name || 'شركة العمل الحديثة';
         const customerName = order.customer_name || order.customerName || 'عميل';
-        const totalCost = Number(order.total_cost || order.totalCost || 0);
-        const dep = Number(order.deposit || 0);
-        const remaining = order.remaining_balance !== undefined
-            ? Number(order.remaining_balance)
-            : (order.remainingBalance !== undefined ? Number(order.remainingBalance) : totalCost - dep);
+        const totalCost = orderTotal(order);
+        const dep = orderDeposit(order);
+        const remaining = orderRemaining(order);
 
         let msg = `*فاتورة حساب - ${customerName}* (${workshopName})\n\n`;
         (order.items || []).forEach((item, i) => {
@@ -461,12 +638,10 @@ export function History({ onViewChange }) {
 
         selected.forEach((order, idx) => {
             const serial = order.serialNumber || order.serial_number || `#${idx + 1}`;
-            const total = Number(order.total_cost || order.totalCost || 0);
-            const dep = Number(order.deposit || 0);
-            const rem = order.remaining_balance !== undefined
-                ? Number(order.remaining_balance)
-                : (order.remainingBalance !== undefined ? Number(order.remainingBalance) : Math.max(0, total - dep));
-            const paid = Math.max(0, total - rem);
+            const total = orderTotal(order);
+            const dep = orderDeposit(order);
+            const rem = orderRemaining(order);
+            const paid = orderPaid(order);
 
             grandTotal += total;
             grandPaid += paid;
@@ -504,11 +679,9 @@ export function History({ onViewChange }) {
             const rawName = (order.customer_name || order.customerName || '').trim();
             const name = rawName || 'عميل نقدي / بدون اسم';
             const phone = order.customer_phone || order.phoneNumber || '';
-            const totalCost = Number(order.total_cost || order.totalCost || 0);
-            const dep = Number(order.deposit || 0);
-            const remaining = order.remaining_balance !== undefined ? Number(order.remaining_balance)
-                : (order.remainingBalance !== undefined ? Number(order.remainingBalance) : (totalCost - dep));
-            const paidTotal = totalCost - remaining;
+            const totalCost = orderTotal(order);
+            const remaining = orderRemaining(order);
+            const paidTotal = orderPaid(order);
             if (!groups[name]) {
                 groups[name] = { customerName: name, isNameless: !rawName, phoneNumber: phone, ordersCount: 0, totalCost: 0, totalDeposit: 0, totalRemaining: 0, orders: [] };
             }
@@ -562,7 +735,7 @@ export function History({ onViewChange }) {
         const paymentLog = allCustomerOrders.flatMap(order => {
             const serial = order.serialNumber || order.serial_number || '';
             const entries = [];
-            const dep = Number(order.deposit || 0);
+            const dep = orderDeposit(order);
             if (dep > 0) entries.push({ key: `${order.id}-dep`, date: order.date, serial, note: 'عربون', amount: dep });
             getPayments(order).forEach((pay, i) => {
                 entries.push({ key: `${order.id}-${pay.id || i}`, date: pay.date || order.date, serial, note: pay.note || 'دفعة', amount: Number(pay.amount) });
@@ -578,7 +751,7 @@ export function History({ onViewChange }) {
             <div className="history-container">
                 {/* Customer header + back button (بدون شريط بحث) */}
                 <div className="customer-detail-header">
-                    <button onClick={() => setSelectedCustomerName(null)} className="btn-back">
+                    <button onClick={backToCustomerList} className="btn-back">
                         <ArrowRight size={18} />
                         العودة لقائمة العملاء
                     </button>
@@ -586,6 +759,17 @@ export function History({ onViewChange }) {
                         <h2>حسابات العميل: {selectedCustomer.customerName}</h2>
                         {selectedCustomer.phoneNumber && <p className="phone-subtitle">الهاتف: {selectedCustomer.phoneNumber}</p>}
                     </div>
+                    {!isEmployee && selectedCustomer.totalRemaining > 0.01 && (
+                        <button
+                            type="button"
+                            className="btn-record-payment"
+                            onClick={() => setShowPaymentModal(true)}
+                            title="تسجيل دفعة على فاتورة من فواتير العميل"
+                        >
+                            <Wallet size={16} />
+                            تسجيل دفعة
+                        </button>
+                    )}
                 </div>
 
                 {/* Stats */}
@@ -612,7 +796,7 @@ export function History({ onViewChange }) {
                                     {paymentLog.map(entry => (
                                         <tr key={entry.key}>
                                             <td>{formatDateFull(entry.date)}</td>
-                                            <td>{entry.serial || '—'}</td>
+                                            <td><span className="payment-log-serial" dir="ltr">{entry.serial || '—'}</span></td>
                                             <td>{entry.note}</td>
                                             <td className="text-green payment-log-amount">{entry.amount.toLocaleString()} ج.م</td>
                                         </tr>
@@ -681,10 +865,9 @@ export function History({ onViewChange }) {
                         </thead>
                         <tbody>
                             {sortedOrders.map((order) => {
-                                const totalCost = Number(order.total_cost || order.totalCost || 0);
-                                const dep = Number(order.deposit || 0);
-                                const rem = order.remaining_balance !== undefined ? Number(order.remaining_balance)
-                                    : (order.remainingBalance !== undefined ? Number(order.remainingBalance) : (totalCost - dep));
+                                const totalCost = orderTotal(order);
+                                const dep = orderDeposit(order);
+                                const rem = orderRemaining(order);
                                 const phone = order.customer_phone || order.phoneNumber;
                                 const baseCost = order.baseCost || order.base_cost;
                                 const serial = order.serialNumber || order.serial_number;
@@ -769,10 +952,9 @@ export function History({ onViewChange }) {
                 {/* Mobile Cards */}
                 <div className="history-mobile-cards">
                     {sortedOrders.map((order) => {
-                        const totalCost = Number(order.total_cost || order.totalCost || 0);
-                        const dep = Number(order.deposit || 0);
-                        const rem = order.remaining_balance !== undefined ? Number(order.remaining_balance)
-                            : (order.remainingBalance !== undefined ? Number(order.remainingBalance) : (totalCost - dep));
+                        const totalCost = orderTotal(order);
+                        const dep = orderDeposit(order);
+                        const rem = orderRemaining(order);
                         const phone = order.customer_phone || order.phoneNumber;
                         const serial = order.serialNumber || order.serial_number;
                         const isChecked = selectedOrderIds.has(order.id);
@@ -862,10 +1044,18 @@ export function History({ onViewChange }) {
                     adjustments={printSheetOrder?.adjustments || []}
                     totalCost={printSheetOrder?.total_cost || printSheetOrder?.totalCost || 0}
                     deposit={printSheetOrder?.deposit || 0}
-                    remainingBalance={printSheetOrder?.remaining_balance ?? printSheetOrder?.remainingBalance}
+                    remainingBalance={printSheetOrder ? orderRemaining(printSheetOrder) : 0}
                     payments={printSheetOrder ? getPayments(printSheetOrder) : []}
                     printSettings={printSettings}
                 />
+
+                {/* Record Payment Modal */}
+                {showPaymentModal && (
+                    <RecordPaymentModal
+                        customer={selectedCustomer}
+                        onClose={() => setShowPaymentModal(false)}
+                    />
+                )}
 
                 {/* Multi Print Modal */}
                 {multiPrintOrders && (

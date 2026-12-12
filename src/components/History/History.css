@@ -1451,3 +1451,229 @@
         grid-template-columns: 1fr;
     }
 }
+
+/* ═════════ تسجيل دفعة من سجل العميل ═════════ */
+.btn-record-payment {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 16px;
+    border: none;
+    border-radius: 10px;
+    background: #16a34a;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(22, 163, 74, 0.28);
+}
+
+.btn-record-payment:hover { background: #15803d; }
+.btn-record-payment:active { transform: translateY(1px); }
+.btn-record-payment svg { flex: 0 0 auto; }
+
+.pay-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1300;
+    padding: 14px;
+    backdrop-filter: blur(2px);
+}
+
+.pay-modal {
+    background: var(--card-bg, #fff);
+    color: var(--text-color, #1f2937);
+    border-radius: 14px;
+    width: 100%;
+    max-width: 430px;
+    max-height: 92vh;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.35);
+    overflow: hidden;
+    direction: rtl;
+}
+
+.pay-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border-color, #e5e7eb);
+    background: var(--table-header-bg, #f8fafc);
+}
+
+.pay-modal-head h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 800;
+}
+
+.pay-modal-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted-text, #6b7280);
+    cursor: pointer;
+}
+
+.pay-modal-close:hover { background: rgba(0, 0, 0, 0.06); }
+
+/* الأيقونة جوه زرار flex بتنهار لعرض صفر لو مش مثبتة */
+.pay-modal-close svg { flex: 0 0 auto; width: 18px; height: 18px; }
+
+.pay-modal-body {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+}
+
+.pay-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.pay-field > span {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--muted-text, #6b7280);
+}
+
+.pay-field input,
+.pay-field select {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border-color, #d1d5db);
+    border-radius: 10px;
+    font-size: 15px;
+    font-family: inherit;
+    background: var(--input-bg, #fff);
+    color: inherit;
+}
+
+.pay-field input:focus,
+.pay-field select:focus {
+    outline: none;
+    border-color: #16a34a;
+    box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.15);
+}
+
+.pay-amount-row {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+}
+
+.pay-amount-row input { flex: 1 1 auto; min-width: 0; }
+
+.pay-fill-remaining {
+    flex: 0 0 auto;
+    padding: 0 12px;
+    border: 1px solid #16a34a;
+    border-radius: 10px;
+    background: rgba(22, 163, 74, 0.08);
+    color: #15803d;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.pay-fill-remaining:hover { background: rgba(22, 163, 74, 0.16); }
+
+.pay-modal-hint {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.7;
+    color: var(--muted-text, #6b7280);
+}
+
+.pay-modal-error {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: #dc2626;
+}
+
+.pay-modal-empty {
+    margin: 0;
+    font-size: 14px;
+    color: var(--muted-text, #6b7280);
+}
+
+.pay-modal-actions {
+    display: flex;
+    gap: 10px;
+    padding: 14px 16px;
+    border-top: 1px solid var(--border-color, #e5e7eb);
+    background: var(--table-header-bg, #f8fafc);
+}
+
+.btn-pay-cancel,
+.btn-pay-save {
+    flex: 1 1 auto;
+    padding: 11px 14px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 800;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.btn-pay-cancel {
+    border: 1px solid var(--border-color, #d1d5db);
+    background: transparent;
+    color: inherit;
+}
+
+.btn-pay-save {
+    border: none;
+    background: #16a34a;
+    color: #fff;
+}
+
+.btn-pay-save:disabled,
+.btn-pay-cancel:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+    .customer-detail-header {
+        flex-wrap: wrap;
+    }
+
+    .btn-record-payment {
+        width: 100%;
+        justify-content: center;
+        padding: 11px 14px;
+    }
+
+    .pay-amount-row {
+        flex-direction: column;
+    }
+
+    .pay-fill-remaining {
+        padding: 10px 12px;
+    }
+}
+
+/* رقم الفاتورة في سجل الدفعات يفضل في سطر واحد */
+.payment-log-serial {
+    white-space: nowrap;
+    unicode-bidi: isolate;
+}

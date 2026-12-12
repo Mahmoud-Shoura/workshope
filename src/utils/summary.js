@@ -2,6 +2,7 @@
 // مفيش أي نصيحة جاهزة أو تخمين: أي قاعدة ملهاش بيانات بتتخطى.
 
 import { supabase } from '../lib/supabase';
+import { orderRemaining } from './orderMoney';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -70,14 +71,6 @@ export function ordersInRange(orders, range) {
         return !Number.isNaN(t) && t >= from && t <= to;
     });
 }
-
-const orderRemaining = (o) => {
-    const total = Number(o.total_cost ?? o.totalCost ?? 0);
-    const dep = Number(o.deposit || 0);
-    if (o.remaining_balance !== undefined && o.remaining_balance !== null) return Number(o.remaining_balance);
-    if (o.remainingBalance !== undefined && o.remainingBalance !== null) return Number(o.remainingBalance);
-    return Math.max(0, total - dep);
-};
 
 export function computeStats(orders) {
     let revenue = 0;

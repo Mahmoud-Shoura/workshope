@@ -5,6 +5,7 @@ import { SubscriptionPlans, AdminPaymentsReview } from '../Subscription/PlansPor
 import { PERIOD_KINDS, getStoredPeriod, loadSummaryPeriod, saveSummaryPeriod } from '../../utils/summary';
 import { useCuttingEnabled, saveCuttingEnabled } from '../../utils/workshopPrefs';
 import './Settings.css';
+import { toastSuccess } from '../Toast/toast';
 
 // خطط الاشتراك: المدة بالأيام + ربط المبلغ بالخطة (نفس منطق الـ webhook)
 const PLAN_META = {
@@ -272,6 +273,9 @@ export function Settings() {
     const handleConfirmPayment = async (paymentId, decision, planId = null) => {
         const res = await confirmPayment(paymentId, decision, planId);
         if (res.success) {
+            if (res.offer?.granted) {
+                toastSuccess('اتفعّل عرض الست شهور المجانية على النشاط.');
+            }
             setConfirmDialogPayment(null);
             setChosenPlan('');
             setConfirmError('');

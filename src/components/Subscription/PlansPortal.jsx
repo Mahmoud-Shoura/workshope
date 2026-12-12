@@ -196,6 +196,9 @@ export function TransferModal({ plan, subscription, workshopName, onSubmitPaymen
                             {loading ? 'جاري إرسال الطلب...' : 'أكد إنك حوّلت'}
                         </button>
                         <p className="pp-hint pp-hint-center">هنراجع التحويل ونفعّل الاشتراك، عادةً خلال ساعة في مواعيد العمل.</p>
+                        <p className="legal-consent">
+                            بالضغط على «أكد إنك حوّلت» أنت موافق على <a href="#terms">شروط الاستخدام</a> و<a href="#refund">سياسة الاسترجاع</a>.
+                        </p>
                     </form>
                 )}
             </div>
@@ -283,9 +286,37 @@ export function usePlansData() {
     return plans;
 }
 
+// هل النشاط لسه ما خدش عرض «أول اشتراك شهري = ٦ شهور مجاناً»؟
+// بنقرا من جدول workshop_offers؛ لو الملف لسه ما اتشغلش في الداتابيز بنكمّل عادي
+export function useMonthlyOffer(workshopId) {
+    const [state, setState] = useState({ ready: false, granted: false, endsAt: null });
+    useEffect(() => {
+        let alive = true;
+        if (!workshopId) { setState({ ready: true, granted: false, endsAt: null }); return undefined; }
+        (async () => {
+            try {
+                const { data, error } = await supabase
+                    .from('workshop_offers')
+                    .select('starts_at, ends_at')
+                    .eq('workshop_id', workshopId)
+                    .eq('offer_code', 'monthly_first_six_free')
+                    .maybeSingle();
+                if (!alive) return;
+                if (error) { setState({ ready: true, granted: false, endsAt: null }); return; }
+                setState({ ready: true, granted: !!data, endsAt: data?.ends_at || null });
+            } catch {
+                if (alive) setState({ ready: true, granted: false, endsAt: null });
+            }
+        })();
+        return () => { alive = false; };
+    }, [workshopId]);
+    return state;
+}
+
 // كارت الخطط + الطلب المعلق
 export function SubscriptionPlans({ subscription, onSubmitPayment, getPendingPayment, workshopName, variant = 'card' }) {
     const plans = usePlansData();
+    const offer = useMonthlyOffer(subscription?.workshop_id);
     const [pending, setPending] = useState(null);
     const [chosen, setChosen] = useState(null);
     const [justSubmitted, setJustSubmitted] = useState(null);
@@ -341,6 +372,9 @@ export function SubscriptionPlans({ subscription, onSubmitPayment, getPendingPay
                             return (
                                 <div key={p.id} className={`pp-plan ${p.id === 'monthly' ? 'best' : ''}`}>
                                     {p.id === 'monthly' && <span className="pp-plan-tag">الأكثر طلباً</span>}
+                                    {p.id === 'monthly' && offer.ready && !offer.granted && (
+                                        <span className="pp-offer-tag">+ ٦ شهور مجاناً أول مرة</span>
+                                    )}
                                     <h4>{PLAN_NAMES_AR[p.id] || p.name}</h4>
                                     <p className="pp-plan-price">{fmtPrice(p.price_egp)} <span>ج.م</span></p>
                                     <p className="pp-plan-meta">{days} يوم{perDay ? ` • ${perDay} ج.م/يوم` : ''}</p>

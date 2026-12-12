@@ -510,38 +510,45 @@ function useGlassStoreInternal() {
         }
     };
 
+    // تسجيل دفعة على فاتورة موجودة (من سجل العميل من غير تعديل الفاتورة)
+    // بيكتب في نفس payment_history اللي سجل الدفعات وكشف الطباعة بيقرأوا منه،
+    // وبيرجّع { ok } عشان الشاشة تعرف تعرض نجاح أو خطأ
     const updateOrderPayment = async (orderId, payment) => {
         const order = orders.find(o => o.id === orderId);
-        if (!order) return;
+        if (!order) return { ok: false, errorText: 'الفاتورة مش موجودة' };
+
+        const amount = Number(payment?.amount);
+        if (!Number.isFinite(amount) || amount <= 0) return { ok: false, errorText: 'المبلغ غير صحيح' };
 
         const newPayment = {
             id: Date.now().toString(),
-            amount: Number(payment.amount),
+            amount,
             note: payment.note || '',
             date: payment.date || new Date().toISOString(),
         };
 
         const updatedHistory = [...(order.payment_history || []), newPayment];
         const originalDeposit = Number(order.deposit || 0);
-        const additionalPaid = updatedHistory.reduce((sum, p) => sum + p.amount, 0);
+        const additionalPaid = updatedHistory.reduce((sum, p) => sum + Number(p.amount || 0), 0);
         const totalPaid = originalDeposit + additionalPaid;
-        const newRemaining = Math.max(0, Number(order.total_cost) - totalPaid);
+        const newRemaining = Math.max(0, Number(order.total_cost || 0) - totalPaid);
 
-        const { error } = await supabase
+        const { data, error } = await supabase
             .from('orders')
             .update({
                 payment_history: updatedHistory,
                 remaining_balance: newRemaining
             })
-            .eq('id', orderId);
+            .eq('id', orderId)
+            .select()
+            .single();
 
-        if (!error) {
-            setOrders(prev => prev.map(o => (o.id === orderId ? {
-                ...o,
-                payment_history: updatedHistory,
-                remaining_balance: newRemaining
-            } : o)));
-        }
+        if (error) return { ok: false, errorText: errorText(error) };
+
+        setOrders(prev => prev.map(o => (o.id === orderId
+            ? normalizeOrder({ ...o, ...(data || {}), payment_history: updatedHistory, remaining_balance: newRemaining })
+            : o)));
+        return { ok: true, payment: newPayment, remaining: newRemaining };
     };
 
     const markOrderPaid = async (orderId) => {
@@ -811,6 +818,7 @@ function useGlassStoreInternal() {
     const AMOUNT_TO_PLAN = { 500: 'weekly', 1000: 'monthly', 9500: 'yearly' };
 
     const confirmPayment = async (paymentId, action = 'confirmed', planOverride = null) => {
+        let offer = null;
         try {
             // Get payment details
             const { data: payment, error: pError } = await supabase
@@ -854,6 +862,14 @@ function useGlassStoreInternal() {
                     .eq('id', payment.subscription_id);
 
                 if (updateSubError) throw updateSubError;
+
+                // عرض أول اشتراك شهري: ٦ شهور مجاناً (مرة واحدة لكل نشاط، والقرار في الداتا بيز)
+                if (planId === 'monthly') {
+                    try {
+                        const { data: offerData, error: offerError } = await supabase.rpc('admin_apply_monthly_offer', { p_payment_id: paymentId });
+                        if (!offerError && offerData) offer = offerData;
+                    } catch { /* الدالة لسه ما اتشغلتش في الداتابيز — التأكيد بيكمل عادي */ }
+                }
             } else {
                 // رفض الدفعة لا يغيّر الاشتراك
                 const { error: updatePayError } = await supabase
@@ -868,7 +884,7 @@ function useGlassStoreInternal() {
             if (currentUser) {
                 await loadWorkshopData(currentUser, true);
             }
-            return { success: true };
+            return { success: true, offer };
         } catch (err) {
             return { success: false, error: err.message };
         }

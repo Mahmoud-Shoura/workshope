@@ -261,6 +261,12 @@ export function LoginPage() {
                             'تأكيد وإنشاء النشاط →'
                         )}
                     </button>
+
+                    {(mode === 'register' || mode === 'create_workshop') && (
+                        <p className="login-legal">
+                            بإنشاء الحساب أنت موافق على <a href="#terms">شروط الاستخدام</a> و<a href="#privacy">سياسة الخصوصية</a>.
+                        </p>
+                    )}
                 </form>
 
                 {mode === 'login' && (
