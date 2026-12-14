@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Search, MessageCircle, Wallet, AlertCircle, X } from 'lucide-react';
+import { Search, MessageCircle, Wallet, AlertCircle, X, PlusCircle } from 'lucide-react';
 import { useGlassStore } from '../../hooks/useGlassStore';
 import { orderRemaining } from '../../utils/orderMoney';
+import { RecordPaymentModal } from '../History/RecordPaymentModal';
 import './DebtBook.css';
 
 // دفتر الديون: يجمع المتبقي على كل عميل من الفواتير الموجودة
@@ -19,6 +20,8 @@ const formatMoney = (n) => Number(n || 0).toLocaleString('en-US', { maximumFract
 export function DebtBook() {
     const { orders = [], printSettings, userRole } = useGlassStore();
     const [searchQuery, setSearchQuery] = useState('');
+    // العميل اللي بنسجل له دفعة من نفس الشاشة
+    const [payFor, setPayFor] = useState(null);
 
     const isEmployee = userRole === 'employee';
 
@@ -58,6 +61,12 @@ export function DebtBook() {
         () => filtered.reduce((sum, d) => sum + d.remaining, 0),
         [filtered]
     );
+
+    // فواتير عميل واحد، بشكل اللي نافذة تسجيل الدفعة محتاجاه
+    const customerFor = (name) => ({
+        customerName: name,
+        orders: (orders || []).filter((o) => ((o.customer_name || o.customerName || '').trim()) === name),
+    });
 
     // فتح فواتير العميل في السجل (السجل بيقرأ اسم العميل من الهاش)
     const openCustomer = (name) => {
@@ -162,6 +171,17 @@ export function DebtBook() {
                             </div>
                             <div className="debtbook-row-side">
                                 <strong className="debtbook-row-amount">{formatMoney(d.remaining)} ج.م</strong>
+                                <div className="debtbook-row-actions">
+                                <button
+                                    type="button"
+                                    className="debtbook-pay-btn"
+                                    title="تسجيل دفعة على فاتورة العميل"
+                                    aria-label={`تسجيل دفعة لـ ${d.name}`}
+                                    onClick={(e) => { e.stopPropagation(); setPayFor(d.name); }}
+                                >
+                                    <PlusCircle size={16} />
+                                    دفعة
+                                </button>
                                 {d.phone ? (
                                     <a
                                         className="debtbook-whatsapp-btn"
@@ -183,10 +203,18 @@ export function DebtBook() {
                                         تذكير واتساب
                                     </span>
                                 )}
+                                </div>
                             </div>
                         </div>
                     ))}
                 </div>
+            )}
+
+            {payFor && (
+                <RecordPaymentModal
+                    customer={customerFor(payFor)}
+                    onClose={() => setPayFor(null)}
+                />
             )}
         </div>
     );

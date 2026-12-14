@@ -245,6 +245,89 @@ export function CuttingOptimizer() {
         setRodPieces(prev => prev.map(p => (p.id === id ? { ...p, [field]: value } : p)));
     };
 
+    // ── سحب القطع وإعادة ترتيبها جوه العود الواحد ──
+    const [dragChip, setDragChip] = useState(null);   // { ri, ci }
+    const [dropChip, setDropChip] = useState(null);   // { ri, ci }
+    const dragStart = useRef(null);
+
+    // إعادة الترتيب بتغيّر مكان القطع جوه نفس العود وبس؛
+    // مجموع الأطوال ما بيتغيرش، فعدد الأعواد والفاضل بيفضلوا زي ما هما.
+    const reorderRodCuts = (ri, from, to) => {
+        setRodResult(prev => {
+            if (!prev) return prev;
+            const rod = prev.rods[ri];
+            if (!rod) return prev;
+            const cuts = [...rod.cuts];
+            if (from === to || from < 0 || to < 0 || from >= cuts.length || to >= cuts.length) return prev;
+            const [moved] = cuts.splice(from, 1);
+            cuts.splice(to, 0, moved);
+
+            let used = 0;
+            cuts.forEach((c, i) => {
+                const gap = i === 0 ? 0 : prev.kerfMm;
+                c.x = used + gap;
+                used = c.x + c.lenMm;
+            });
+
+            const rods = prev.rods.map((r, i) => (i === ri ? { ...r, cuts, used } : r));
+            const leftoverMm = rods.reduce((sum, r) => sum + Math.max(0, prev.rodLenMm - r.used), 0);
+            const totalLen = rods.length * prev.rodLenMm;
+            return {
+                ...prev,
+                rods,
+                leftoverMm,
+                wastePct: totalLen > 0 ? (leftoverMm / totalLen) * 100 : 0,
+                leftoverPerRod: rods.map(r => Math.max(0, prev.rodLenMm - r.used)),
+            };
+        });
+    };
+
+    const chipPointerDown = (e, ri, ci) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        dragStart.current = { ri, ci, x: e.clientX, y: e.clientY, moved: false };
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* مش مشكلة */ }
+    };
+
+    const chipPointerMove = (e) => {
+        const start = dragStart.current;
+        if (!start) return;
+        if (!start.moved) {
+            if (Math.abs(e.clientX - start.x) < 6 && Math.abs(e.clientY - start.y) < 6) return;
+            start.moved = true;
+            setDragChip({ ri: start.ri, ci: start.ci });
+        }
+        const el = document.elementFromPoint(e.clientX, e.clientY);
+        const chip = el && el.closest ? el.closest('[data-rod-chip]') : null;
+        if (!chip) { setDropChip(null); return; }
+        const ri = Number(chip.getAttribute('data-rod'));
+        const ci = Number(chip.getAttribute('data-ci'));
+        if (ri === start.ri) setDropChip({ ri, ci });
+        else setDropChip(null);
+    };
+
+    const chipPointerUp = (e) => {
+        const start = dragStart.current;
+        dragStart.current = null;
+        const target = dropChip;
+        setDragChip(null);
+        setDropChip(null);
+        if (!start || !start.moved || !target) return;
+        if (target.ri !== start.ri) return;
+        let to = target.ci;
+        const el = document.elementFromPoint(e.clientX, e.clientY);
+        const chip = el && el.closest ? el.closest('[data-rod-chip]') : null;
+        if (chip && Number(chip.getAttribute('data-rod')) === start.ri && Number(chip.getAttribute('data-ci')) === target.ci) {
+            const box = chip.getBoundingClientRect();
+            const after = (e.clientX - box.left) > box.width / 2;
+            if (after) to = target.ci;
+        }
+        reorderRodCuts(start.ri, start.ci, to);
+    };
+
+    const resetRodOrder = () => {
+        handleCalculateRods();
+    };
+
     const addRodPiece = () => {
         nextId.current += 1;
         setRodPieces(prev => [{ id: nextId.current, label: '', len: '', qty: '1' }, ...prev]);
@@ -1062,9 +1145,39 @@ export function CuttingOptimizer() {
                                     </span>
                                 </div>
                                 <div className="cutting-rod-bar">{rodBarSvg(rod, ri)}</div>
+                                <div className="rod-chips" dir="ltr">
+                                    {rod.cuts.map((c, ci) => {
+                                        const isDragging = dragChip && dragChip.ri === ri && dragChip.ci === ci;
+                                        const isTarget = dropChip && dropChip.ri === ri && dropChip.ci === ci;
+                                        return (
+                                            <button
+                                                type="button"
+                                                key={ci}
+                                                data-rod-chip="1"
+                                                data-rod={ri}
+                                                data-ci={ci}
+                                                className={`rod-chip${isDragging ? ' dragging' : ''}${isTarget ? ' drop-target' : ''}`}
+                                                style={{ borderColor: `hsl(${hueForLabel(c.label)}, 55%, 62%)`, background: `hsl(${hueForLabel(c.label)}, 60%, 92%)` }}
+                                                title="اسحب القطعة تحطها قبل أو بعد قطعة تانية"
+                                                onPointerDown={(e) => chipPointerDown(e, ri, ci)}
+                                                onPointerMove={chipPointerMove}
+                                                onPointerUp={chipPointerUp}
+                                                onPointerCancel={() => { dragStart.current = null; setDragChip(null); setDropChip(null); }}
+                                            >
+                                                <span className="rod-chip-idx">{ci + 1}</span>
+                                                <span className="rod-chip-len">{fromMm(c.lenMm, unit)}</span>
+                                                {c.label ? <span className="rod-chip-label">{c.label}</span> : null}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
                             </div>
                         );
                     })}
+                    <div className="rod-drag-hint no-print">
+                        <span>اسحب أي قطعة جوه العود تحطها قبل اللي بعدها أو بعدها — الترتيب بيفضل زي ما ظبطته.</span>
+                        <button type="button" className="rod-reset-btn" onClick={resetRodOrder}>رجّع الترتيب التلقائي</button>
+                    </div>
 
                     <div className="cutting-results-actions no-print">
                         <button type="button" className="cutting-action-btn print" onClick={handlePrint}>

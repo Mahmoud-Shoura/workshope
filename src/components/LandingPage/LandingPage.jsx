@@ -32,9 +32,9 @@ export function LandingPage({ onGetStarted }) {
             <section className="landing-hero">
                 <div className="landing-hero-content">
                     <span className="landing-badge">ابدأ مجاناً لمدة 7 أيام بدون كارت ائتمان</span>
-                    <h1 className="landing-title">إدارة حسابات وطلبات <br /><span className="text-gradient">الأنشطة والمصانع بسهولة</span></h1>
+                    <h1 className="landing-title">إدارة النشاط التجاري والورش <br /><span className="text-gradient">والشركات والمؤسسات في مكان واحد</span></h1>
                     <p className="landing-subtitle">
-                        نظام إدارة الشركات والمؤسسات: مكان واحد لحساب المساحات، وفواتير تتبعت على واتساب، وعربون ومتبقي لكل عميل، ومخزون وتقطيع خامات، وأرباحك اليومية. بيشتغل من الموبايل والكمبيوتر، وبيناسب الورش والمحلات والمصانع وغيرها.</p>
+                        نظام واحد لإدارة النشاط التجاري وإدارة الورش وإدارة الشركات والمؤسسات وإدارة النشاطات: حساب المساحات، فواتير تتبعت على واتساب، عربون ومتبقي لكل عميل، مخزون وتقطيع خامات، وأرباحك اليومية. بيشتغل من الموبايل والكمبيوتر.</p>
                     <div className="landing-cta-group">
                         <button className="landing-cta-primary" onClick={onGetStarted}>ابدأ التجربة المجانية الآن ←</button>
                         <a href="#plans" className="landing-cta-secondary">مشاهدة خطط الأسعار</a>
@@ -97,6 +97,35 @@ export function LandingPage({ onGetStarted }) {
                         <p>افتح التطبيق من هاتفك في موقع العمل أو من الكمبيوتر في المكتب. بياناتك متزامنة لحظياً وبأمان تام.</p>
                     </div>
                 </div>
+            </section>
+
+            {/* Audience / use cases */}
+            <section className="landing-audience" id="who">
+                <h2 className="section-title">إدارة النشاط التجاري والورش والشركات والمؤسسات</h2>
+                <p className="audience-intro">
+                    نفس النظام بيمسك أي نشاط: تجاري أو ورشة أو شركة أو مؤسسة. الفرق في اللي انت بتبيعه، مش في البرنامج.
+                </p>
+                <div className="audience-grid">
+                    <div className="audience-card">
+                        <h3>إدارة النشاط التجاري</h3>
+                        <p>طلبات وعملاء وفواتير ومخزون ودفتر ديون في مكان واحد، من الموبايل أو الكمبيوتر.</p>
+                    </div>
+                    <div className="audience-card">
+                        <h3>إدارة الورش</h3>
+                        <p>حساب المساحات وتقطيع الخامات، ألواح أو أعواد، وكل قطعة مربوطة بفاتورتها، والمخزون بيتخصم لوحده.</p>
+                    </div>
+                    <div className="audience-card">
+                        <h3>إدارة الشركات والمؤسسات</h3>
+                        <p>فريق بصلاحيات: المالك بيشوف كل حاجة، المحاسب بيشوف الأرقام، والعامل بيسجل شغله من غير ما يشوف الحسابات.</p>
+                    </div>
+                    <div className="audience-card">
+                        <h3>إدارة النشاطات</h3>
+                        <p>أي نشاط تاني: محل، سوبر ماركت، ترزي، مطعم. سجّل الطلب، اطبع الفاتورة، وتابع المتبقي على كل عميل.</p>
+                    </div>
+                </div>
+                <p className="audience-note">
+                    لو بتدوّر على برنامج لإدارة النشاط التجاري أو إدارة الورش أو إدارة الشركات والمؤسسات أو إدارة النشاطات، جرّبه ٧ أيام مجاناً.
+                </p>
             </section>
 
             {/* Pricing */}

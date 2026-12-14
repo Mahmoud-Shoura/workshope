@@ -515,3 +515,101 @@
         grid-template-columns: 1fr 0.7fr 44px;
     }
 }
+
+/* ═════════ سحب القطع وترتيبها في وضع الأعواد ═════════ */
+.rod-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+    padding: 10px;
+    border: 1px dashed var(--border-color, #d1d5db);
+    border-radius: 12px;
+    background: var(--card-bg, #fafafa);
+}
+
+.rod-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 10px;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    color: #111;
+    cursor: grab;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: transform 0.12s, box-shadow 0.12s, opacity 0.12s;
+}
+
+.rod-chip:active { cursor: grabbing; }
+
+.rod-chip.dragging {
+    opacity: 0.55;
+    transform: scale(0.97);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+
+.rod-chip.drop-target {
+    outline: 2px dashed #16a34a;
+    outline-offset: 2px;
+}
+
+.rod-chip-idx {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    border-radius: 9999px;
+    background: rgba(0, 0, 0, 0.08);
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.rod-chip-len { direction: ltr; }
+
+.rod-chip-label {
+    font-weight: 600;
+    opacity: 0.75;
+    max-width: 90px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rod-drag-hint {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 14px;
+    font-size: 12.5px;
+    color: var(--muted-text, #6b7280);
+}
+
+.rod-reset-btn {
+    padding: 8px 12px;
+    border: 1px solid var(--border-color, #d1d5db);
+    border-radius: 9px;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.rod-reset-btn:hover { background: rgba(0, 0, 0, 0.05); }
+
+@media (max-width: 640px) {
+    .rod-chip { font-size: 12px; padding: 6px 8px; }
+    .rod-drag-hint { flex-direction: column; align-items: stretch; text-align: center; }
+    .rod-reset-btn { width: 100%; }
+}
