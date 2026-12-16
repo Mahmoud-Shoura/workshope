@@ -6,6 +6,7 @@ import { History } from './components/History/History';
 import { Settings } from './components/Settings/Settings';
 import { Dashboard } from './components/Dashboard/Dashboard';
 import { TodoLog } from './components/TodoLog/TodoLog';
+import { Wages } from './components/Wages/Wages';
 import { DebtBook } from './components/DebtBook/DebtBook';
 import { CuttingOptimizer } from './components/CuttingOptimizer/CuttingOptimizer';
 import { Inventory } from './components/Inventory/Inventory';
@@ -39,7 +40,7 @@ function AppContent() {
     }
   }, [currentUser]);
 
-  const VALID_VIEWS = ['dashboard', 'summary', 'calculator', 'tax', 'cutting', 'inventory', 'stock', 'history', 'debts', 'todos', 'settings'];
+  const VALID_VIEWS = ['dashboard', 'summary', 'calculator', 'tax', 'cutting', 'inventory', 'stock', 'history', 'debts', 'todos', 'wages', 'settings'];
 
   const getInitialView = () => {
     const hash = window.location.hash.replace('#', '').split('?')[0];
@@ -162,6 +163,7 @@ function AppContent() {
       {currentView === 'debts' && <DebtBook />}
       {currentView === 'cutting' && cuttingEnabled && <CuttingOptimizer />}
       {currentView === 'todos' && <TodoLog onViewChange={handleViewChange} />}
+      {currentView === 'wages' && <Wages />}
       {currentView === 'settings' && <Settings />}
     </Layout>
     </>

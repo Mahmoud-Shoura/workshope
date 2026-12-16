@@ -1,5 +1,5 @@
 import React from 'react';
-import { LayoutDashboard, Calculator, Menu, History, Moon, Sun, LogOut, Settings, BarChart3, CheckSquare, Wallet, Scissors, Package, ChevronDown, Check, MoreHorizontal, PieChart, Percent } from 'lucide-react';
+import { LayoutDashboard, Calculator, Menu, History, Moon, Sun, LogOut, Settings, BarChart3, CheckSquare, Wallet, Scissors, Package, ChevronDown, Check, MoreHorizontal, PieChart, Percent, Banknote } from 'lucide-react';
 import { useTheme } from '../ThemeProvider/ThemeProvider';
 import { useGlassStore } from '../../hooks/useGlassStore';
 import { newSummaryInfo } from '../../utils/summary';
@@ -213,6 +213,16 @@ export function Layout({ children, currentView, onViewChange }) {
                         onViewChange={onViewChange}
                         setSidebarOpen={setSidebarOpen}
                     />
+                    {userRole !== 'employee' && (
+                        <NavItem
+                            view="wages"
+                            icon={Banknote}
+                            label="أجور العاملين"
+                            currentView={currentView}
+                            onViewChange={onViewChange}
+                            setSidebarOpen={setSidebarOpen}
+                        />
+                    )}
                     <NavItem
                         view="settings"
                         icon={Settings}
@@ -266,6 +276,7 @@ export function Layout({ children, currentView, onViewChange }) {
                         {currentView === 'debts' && 'دفتر الديون'}
                         {currentView === 'cutting' && 'تقطيع الخامات'}
                         {currentView === 'todos' && 'سجل المهام'}
+                        {currentView === 'wages' && 'أجور العاملين'}
                         {currentView === 'settings' && 'الإعدادات'}
                     </span>
                 </header>
@@ -295,7 +306,7 @@ export function Layout({ children, currentView, onViewChange }) {
                 ))}
                 <button
                     onClick={() => setSidebarOpen(true)}
-                    className={`layout-bottom-item ${['inventory', 'stock', 'debts', 'todos', 'settings', 'summary', 'tax'].includes(currentView) ? 'active' : ''}`}
+                    className={`layout-bottom-item ${['inventory', 'stock', 'debts', 'todos', 'wages', 'settings', 'summary', 'tax'].includes(currentView) ? 'active' : ''}`}
                 >
                     <MoreHorizontal size={22} />
                     <span>المزيد</span>
