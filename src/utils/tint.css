@@ -450,6 +450,108 @@
     }
 }
 
+/* ═════════ أوامر سريعة: دايرة بسهم فوق زرار إضافة المجموعة (موبايل) ═════════ */
+.calc-quick-fab,
+.calc-quick-overlay {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    .calc-quick-overlay {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 88;
+        background: transparent;
+        border: none;
+        padding: 0;
+    }
+
+    .calc-quick-fab {
+        position: fixed;
+        left: 18px;
+        bottom: calc(76px + 58px + 10px + env(safe-area-inset-bottom, 0px));
+        z-index: 91;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+        transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .calc-quick-fab.fab-hidden {
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(16px);
+    }
+
+    .calc-quick-toggle {
+        width: 58px;
+        height: 58px;
+        padding: 0;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 2px solid var(--button-bg, #16a34a);
+        background: var(--card-bg, #fff);
+        color: var(--button-bg, #16a34a);
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+        cursor: pointer;
+    }
+
+    .calc-quick-toggle:active {
+        transform: scale(0.93);
+    }
+
+    .calc-quick-toggle svg {
+        transition: transform 0.18s ease;
+    }
+
+    .calc-quick-fab.open .calc-quick-toggle svg {
+        transform: rotate(180deg);
+    }
+
+    .calc-quick-menu {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        animation: calcQuickIn 0.16s ease-out;
+    }
+
+    .calc-quick-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 14px;
+        border-radius: 999px;
+        border: 1px solid var(--border-color, #e5e7eb);
+        background: var(--card-bg, #fff);
+        color: var(--text-color, #111);
+        font-family: inherit;
+        font-size: 13.5px;
+        font-weight: 700;
+        white-space: nowrap;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+        cursor: pointer;
+    }
+
+    .calc-quick-item svg {
+        flex: 0 0 auto;
+        color: var(--button-bg, #16a34a);
+    }
+
+    .calc-quick-item:disabled {
+        opacity: 0.45;
+        cursor: default;
+    }
+}
+
+@keyframes calcQuickIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
 /* ═════════ حساب العميل الإجمالي من السجل (أسفل إجماليات الفاتورة) ═════════ */
 .customer-account-box {
     flex: 1 1 100%;

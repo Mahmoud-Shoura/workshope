@@ -69,6 +69,10 @@
     margin-bottom: 14px;
 }
 
+.todolog-add-bar .vn-wrap {
+    flex: 0 0 auto;
+}
+
 .todolog-add-bar input {
     flex: 1;
     padding: 10px 14px;
@@ -79,7 +83,7 @@
     font-size: 14px;
 }
 
-.todolog-add-bar button {
+.todolog-add-bar > button {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -93,7 +97,7 @@
     white-space: nowrap;
 }
 
-.todolog-add-bar button:disabled {
+.todolog-add-bar > button:disabled {
     opacity: 0.5;
     cursor: not-allowed;
 }
@@ -291,10 +295,15 @@
     }
 
     .todolog-add-bar {
-        flex-direction: column;
+        flex-wrap: wrap;
     }
 
-    .todolog-add-bar button {
+    .todolog-add-bar input {
+        flex: 1 1 100%;
+    }
+
+    .todolog-add-bar > button {
+        flex: 1;
         justify-content: center;
     }
 

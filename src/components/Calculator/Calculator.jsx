@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Plus, Trash, Save, Printer, MessageCircle, FilePlus, Edit2, BookUser } from 'lucide-react';
+import { Plus, Trash, Save, Printer, MessageCircle, FilePlus, Edit2, BookUser, ChevronUp } from 'lucide-react';
 import { useGlassStore, generateSerialNumber } from '../../hooks/useGlassStore';
 import { PrintSheetModal } from '../PrintSheet/PrintSheetModal';
 import { hueAt, hueForSerial, nextColorIdx } from '../../utils/tint';
@@ -85,6 +85,8 @@ export function Calculator() {
     const actionButtonsRef = useRef(null);
     const totalsRef = useRef(null);
     const [fabHidden, setFabHidden] = useState(false);
+    // قائمة الأوامر السريعة اللي فوق زرار إضافة المجموعة (موبايل)
+    const [quickOpen, setQuickOpen] = useState(false);
 
     useEffect(() => {
         const checkFabOverlap = () => {
@@ -117,6 +119,11 @@ export function Calculator() {
             clearInterval(fabTimer);
         };
     }, []);
+
+    // لو الزرار العايم اتخبى، اقفل القائمة
+    useEffect(() => {
+        if (fabHidden) setQuickOpen(false);
+    }, [fabHidden]);
 
     const makeGroup = (id = Date.now(), colorIdx = 0) => ({
         colorIdx,
@@ -1532,6 +1539,71 @@ export function Calculator() {
                     <Plus size={16} />
                     <span className="btn-add-row-label">إضافة مجموعة جديدة</span>
                 </button>
+
+                {/* أوامر سريعة: دايرة بسهم فوق زرار إضافة المجموعة — موبايل بس */}
+                {quickOpen ? (
+                    <button
+                        type="button"
+                        className="calc-quick-overlay"
+                        aria-label="قفل القائمة"
+                        onClick={() => setQuickOpen(false)}
+                    />
+                ) : null}
+                <div className={`calc-quick-fab${quickOpen ? ' open' : ''}${fabHidden ? ' fab-hidden' : ''}`}>
+                    {quickOpen ? (
+                        <div className="calc-quick-menu" role="menu" aria-label="أوامر الفاتورة">
+                            <button
+                                type="button"
+                                role="menuitem"
+                                className="calc-quick-item"
+                                disabled={activeItems.length === 0}
+                                onClick={() => { setQuickOpen(false); handleSave(); }}
+                            >
+                                <Save size={16} aria-hidden="true" />
+                                <span>{editingOrderId ? 'تحديث الفاتورة' : 'حفظ'}</span>
+                            </button>
+                            <button
+                                type="button"
+                                role="menuitem"
+                                className="calc-quick-item"
+                                onClick={() => { setQuickOpen(false); handleNewInvoice(); }}
+                            >
+                                <FilePlus size={16} aria-hidden="true" />
+                                <span>فاتورة جديدة</span>
+                            </button>
+                            <button
+                                type="button"
+                                role="menuitem"
+                                className="calc-quick-item"
+                                disabled={activeItems.length === 0}
+                                onClick={() => { setQuickOpen(false); setShowPrintSheet(true); }}
+                            >
+                                <Printer size={16} aria-hidden="true" />
+                                <span>كشف الطباعة</span>
+                            </button>
+                            <button
+                                type="button"
+                                role="menuitem"
+                                className="calc-quick-item"
+                                disabled={activeItems.length === 0}
+                                onClick={() => { setQuickOpen(false); handleSendWhatsApp(); }}
+                            >
+                                <MessageCircle size={16} aria-hidden="true" />
+                                <span>واتساب</span>
+                            </button>
+                        </div>
+                    ) : null}
+                    <button
+                        type="button"
+                        className="calc-quick-toggle"
+                        onClick={() => setQuickOpen((v) => !v)}
+                        aria-expanded={quickOpen}
+                        aria-label={quickOpen ? 'قفل الأوامر السريعة' : 'أوامر سريعة: حفظ، فاتورة جديدة، كشف الطباعة، واتساب'}
+                        title="أوامر سريعة"
+                    >
+                        <ChevronUp size={28} aria-hidden="true" />
+                    </button>
+                </div>
 
                 <div className="calculator-totals" ref={totalsRef}>
                     <div className="total-item">

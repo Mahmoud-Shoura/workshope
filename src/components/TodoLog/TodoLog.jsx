@@ -7,7 +7,7 @@ import {
     getTodayKey, formatTodoDateKey, loadAllTodos,
     addTodoItem, toggleTodoItem, deleteTodoItem
 } from '../../utils/dailyTodos';
-import { VoiceTaskItem, deleteVoiceNote } from '../VoiceNote/VoiceNote';
+import { VoiceNoteButton, VoiceTaskItem, deleteVoiceNote } from '../VoiceNote/VoiceNote';
 import './TodoLog.css';
 
 export function TodoLog({ onViewChange }) {
@@ -29,6 +29,13 @@ export function TodoLog({ onViewChange }) {
         if (!newText.trim()) return;
         setAllTodos(addTodoItem(workshopId, todayKey, newText));
         setNewText('');
+    };
+
+    const handleVoiceSaved = ({ audioId, durationMs, sizeBytes }) => {
+        const updated = addTodoItem(workshopId, todayKey, 'تسجيل صوتي', {
+            kind: 'voice', audioId, durationMs, sizeBytes,
+        });
+        setAllTodos(updated);
     };
 
     const handleToggle = (dateKey, id) => {
@@ -116,6 +123,7 @@ export function TodoLog({ onViewChange }) {
                     value={newText}
                     onChange={(e) => setNewText(e.target.value)}
                 />
+                <VoiceNoteButton workshopId={workshopId} onSaved={handleVoiceSaved} />
                 <button type="submit" disabled={!newText.trim()}>
                     <Plus size={18} />
                     <span>إضافة لليوم</span>
