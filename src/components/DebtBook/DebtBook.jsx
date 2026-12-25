@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Search, MessageCircle, Wallet, AlertCircle, X, PlusCircle } from 'lucide-react';
 import { useGlassStore } from '../../hooks/useGlassStore';
-import { orderRemaining } from '../../utils/orderMoney';
+import { customerBalance } from '../../utils/orderMoney';
 import { RecordPaymentModal } from '../History/RecordPaymentModal';
 import './DebtBook.css';
 
@@ -30,12 +30,11 @@ export function DebtBook() {
         (orders || []).forEach((o) => {
             const name = (o.customer_name || o.customerName || '').trim();
             if (!name) return;
-            const remaining = orderRemaining(o);
             if (!map.has(name)) {
-                map.set(name, { name, remaining: 0, phone: null, invoices: 0 });
+                map.set(name, { name, phone: null, invoices: 0, orders: [] });
             }
             const entry = map.get(name);
-            entry.remaining += remaining;
+            entry.orders.push(o);
             entry.invoices += 1;
             // خذ أحدث رقم تليفون متاح للعميل (الأوردرات مرتبة من الأحدث)
             if (!entry.phone) {
@@ -43,7 +42,12 @@ export function DebtBook() {
                 if (p) entry.phone = p;
             }
         });
+        // الرصيد بيتحسب على مستوى العميل: لو دفع زيادة على فاتورة، الزيادة بتتخصم من اللي عليه
         return [...map.values()]
+            .map((entry) => {
+                const balance = customerBalance(entry.orders);
+                return { ...entry, remaining: balance.remaining, credit: balance.credit, paid: balance.paid, total: balance.total };
+            })
             .filter(d => d.remaining > 0.01)
             .sort((a, b) => b.remaining - a.remaining);
     }, [orders]);

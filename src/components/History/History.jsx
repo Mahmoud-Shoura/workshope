@@ -13,7 +13,7 @@ import { errorText } from '../../utils/errorText';
 import { SITE_URL } from '../../utils/site';
 import qrSiteUrl from '../../assets/qr-site.png?inline';
 import { serialLabel } from '../../utils/serial';
-import { orderTotal, orderDeposit, orderPaid, orderRemaining } from '../../utils/orderMoney';
+import { orderTotal, orderDeposit, orderPaid, orderRemaining, customerBalance } from '../../utils/orderMoney';
 import { RecordPaymentModal } from './RecordPaymentModal';
 import { hueForSerial } from '../../utils/tint';
 import '../../utils/tint.css';
@@ -489,7 +489,7 @@ export function History({ onViewChange }) {
 
         let grandTotal = 0;
         let grandPaid = 0;
-        let grandRemaining = 0;
+        const selectedBalance = customerBalance(selected);
 
         let msg = `*كشف حساب مجمّع - ${customerName}* (${workshopName})\n`;
         msg += `عدد الفواتير: ${selected.length}\n`;
@@ -504,7 +504,6 @@ export function History({ onViewChange }) {
 
             grandTotal += total;
             grandPaid += paid;
-            grandRemaining += rem;
 
             msg += `📄 *فاتورة ${serial}* (${formatDateFull(order.date)})\n`;
             (order.items || []).forEach((item, i) => {
@@ -519,7 +518,10 @@ export function History({ onViewChange }) {
         msg += `━━━━━━━━━━━━━━━━\n`;
         msg += `*الإجمالي الكلي:* ${grandTotal.toFixed(2)} ج.م\n`;
         msg += `*إجمالي المدفوع:* ${grandPaid.toFixed(2)} ج.م\n`;
-        msg += `*إجمالي المتبقي:* ${grandRemaining.toFixed(2)} ج.م\n`;
+        msg += `*إجمالي المتبقي:* ${selectedBalance.remaining.toFixed(2)} ج.م\n`;
+        if (selectedBalance.credit > 0.01) {
+            msg += `*دفع زيادة (رصيد له):* ${selectedBalance.credit.toFixed(2)} ج.م\n`;
+        }
         msg += `_${printSettings?.footer_note || `شكراً لتعاملكم معنا - ${workshopName}`}_`;
 
         const waUrl = phone
@@ -552,9 +554,21 @@ export function History({ onViewChange }) {
             if (phone && !groups[name].phoneNumber) groups[name].phoneNumber = phone;
         });
 
+        // رصيد كل عميل محسوب على مجموع فواتيره: الزيادة في فاتورة بتتخصم من اللي عليه في التانية
+        const withBalance = Object.values(groups).map((customer) => {
+            const balance = customerBalance(customer.orders);
+            return {
+                ...customer,
+                totalCost: balance.total,
+                totalDeposit: balance.paid,
+                totalRemaining: balance.remaining,
+                credit: balance.credit,
+            };
+        });
+
         const q = searchQuery.trim().toLowerCase();
-        if (!q) return Object.values(groups);
-        return Object.values(groups).filter(customer => {
+        if (!q) return withBalance;
+        return withBalance.filter(customer => {
             const matchesName = customer.customerName.toLowerCase().includes(q);
             const matchesPhone = (customer.phoneNumber || '').includes(q);
             const matchesSerial = customer.orders.some(o => {
@@ -638,6 +652,9 @@ export function History({ onViewChange }) {
                         <div className="stat-card"><span className="stat-label">إجمالي المطلوب</span><span className="stat-value">{selectedCustomer.totalCost.toLocaleString()} ج.م</span></div>
                         <div className="stat-card text-green-card"><span className="stat-label">إجمالي المدفوع</span><span className="stat-value">{selectedCustomer.totalDeposit.toLocaleString()} ج.م</span></div>
                         <div className="stat-card text-red-card"><span className="stat-label">إجمالي المتبقي</span><span className="stat-value">{selectedCustomer.totalRemaining.toLocaleString()} ج.م</span></div>
+                        {selectedCustomer.credit > 0.01 ? (
+                            <div className="stat-card text-green-card"><span className="stat-label">دفع زيادة (رصيد له)</span><span className="stat-value">{selectedCustomer.credit.toLocaleString()} ج.م</span></div>
+                        ) : null}
                     </div>
                 )}
 
@@ -981,6 +998,11 @@ export function History({ onViewChange }) {
                                     <div className={`financial-item ${hasRemaining ? 'text-red highlight-remaining' : 'text-green'}`}>
                                         <span>المتبقي للاستلام:</span><strong>{customer.totalRemaining.toLocaleString()} ج.م</strong>
                                     </div>
+                                    {customer.credit > 0.01 ? (
+                                        <div className="financial-item text-green">
+                                            <span>دفع زيادة (رصيد له):</span><strong>{customer.credit.toLocaleString()} ج.م</strong>
+                                        </div>
+                                    ) : null}
                                 </div>
                             </div>
                         );

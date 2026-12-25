@@ -1,0 +1,362 @@
+/* Dedicated Weight (kg / grams) Editor UI */
+.weight-editor {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.weight-editor-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.weight-header-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--text-color);
+}
+
+.weight-header-title svg {
+    color: #00897b;
+}
+
+.weight-price-badge {
+    font-size: 12px;
+    font-weight: 700;
+    color: #00897b;
+    background: rgba(0, 137, 123, 0.12);
+    border: 1px solid rgba(0, 137, 123, 0.3);
+    padding: 3px 10px;
+    border-radius: 20px;
+}
+
+/* Empty State */
+.weight-empty {
+    border: 1.5px dashed rgba(0, 137, 123, 0.4);
+    border-radius: 10px;
+    padding: 20px 14px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    background: rgba(0, 137, 123, 0.04);
+}
+
+.weight-empty svg {
+    color: #00897b;
+    opacity: 0.7;
+}
+
+.weight-empty p {
+    margin: 0;
+    font-size: 13px;
+    opacity: 0.8;
+}
+
+.weight-empty-quick {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.weight-quick-start-btn {
+    border: 1px solid rgba(0, 137, 123, 0.45);
+    background: var(--input-bg);
+    color: #00897b;
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.weight-quick-start-btn:hover {
+    background: #00897b;
+    color: #fff;
+}
+
+/* Rows List */
+.weight-rows-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.weight-row-card {
+    background: var(--input-bg);
+    border: 1px solid var(--border-color);
+    border-right: 4px solid #00897b;
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.weight-row-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.weight-row-index {
+    font-size: 12px;
+    font-weight: 800;
+    color: #00897b;
+    background: rgba(0, 137, 123, 0.12);
+    padding: 3px 8px;
+    border-radius: 6px;
+    flex-shrink: 0;
+}
+
+.weight-desc-input {
+    flex: 1;
+    padding: 7px 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--bg-color);
+    color: var(--text-color);
+    font-size: 13px;
+}
+
+.weight-del-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--delete-color);
+    padding: 6px;
+    border-radius: 6px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.weight-del-btn:hover {
+    background: rgba(244, 67, 54, 0.1);
+}
+
+/* Preset Fraction Buttons */
+.weight-presets-row {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 6px;
+}
+
+.weight-preset-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    padding: 6px 4px;
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+    background: var(--table-header-bg);
+    color: var(--text-color);
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.weight-preset-btn strong {
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.weight-preset-btn span {
+    font-size: 10.5px;
+    opacity: 0.7;
+}
+
+.weight-preset-btn:hover {
+    border-color: #00897b;
+    color: #00897b;
+}
+
+.weight-preset-btn.active {
+    background: #00897b;
+    border-color: #00897b;
+    color: #fff;
+}
+
+.weight-preset-btn.active span {
+    opacity: 0.92;
+}
+
+/* Dual Inputs (kg & grams) + Total */
+.weight-inputs-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.1fr;
+    gap: 10px;
+    align-items: stretch;
+}
+
+.weight-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.weight-field label {
+    font-size: 11.5px;
+    font-weight: 700;
+    opacity: 0.8;
+}
+
+.weight-input-wrap {
+    display: flex;
+    align-items: center;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-color);
+    overflow: hidden;
+}
+
+.weight-input-wrap:focus-within {
+    border-color: #00897b;
+    box-shadow: 0 0 0 2px rgba(0, 137, 123, 0.15);
+}
+
+.weight-input-wrap input {
+    border: none !important;
+    background: transparent !important;
+    padding: 9px 10px !important;
+    width: 100%;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text-color);
+    outline: none;
+    box-shadow: none !important;
+}
+
+.weight-unit-suffix {
+    padding: 0 10px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #00897b;
+    background: rgba(0, 137, 123, 0.08);
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    border-right: 1px solid var(--border-color);
+    white-space: nowrap;
+}
+
+.weight-row-total-box {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(0, 137, 123, 0.08);
+    border: 1px solid rgba(0, 137, 123, 0.22);
+    text-align: center;
+}
+
+.weight-total-label {
+    font-size: 11px;
+    opacity: 0.75;
+    font-weight: 600;
+}
+
+.weight-total-value {
+    font-size: 16px;
+    font-weight: 800;
+    color: #00897b;
+}
+
+.weight-total-sub {
+    font-size: 10.5px;
+    opacity: 0.75;
+}
+
+/* Quick delta step row */
+.weight-step-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.weight-step-label {
+    font-size: 11.5px;
+    opacity: 0.7;
+    font-weight: 600;
+}
+
+.weight-step-btn {
+    border: 1px solid var(--border-color);
+    background: transparent;
+    color: var(--text-color);
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.weight-step-btn:hover {
+    border-color: var(--delete-color);
+    color: var(--delete-color);
+}
+
+.weight-step-btn.plus:hover {
+    border-color: #00897b;
+    color: #00897b;
+    background: rgba(0, 137, 123, 0.08);
+}
+
+/* Add Row Button */
+.weight-add-row-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background: #00897b;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 16px;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    align-self: flex-start;
+    transition: background 0.15s;
+}
+
+.weight-add-row-btn:hover {
+    background: #00796b;
+}
+
+@media (max-width: 768px) {
+    .weight-presets-row {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    .weight-inputs-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .weight-row-total-box {
+        grid-column: 1 / -1;
+        flex-direction: row;
+        justify-content: space-between;
+        padding: 8px 12px;
+    }
+
+    .weight-add-row-btn {
+        width: 100%;
+    }
+}

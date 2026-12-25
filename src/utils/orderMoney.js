@@ -14,3 +14,20 @@ export const orderPaid = (order) =>
     orderDeposit(order) + orderPayments(order).reduce((sum, p) => sum + Number(p.amount || 0), 0);
 
 export const orderRemaining = (order) => Math.max(0, orderTotal(order) - orderPaid(order));
+
+// رصيد العميل: مجموع فواتيره ومدفوعاته مع بعض.
+// الفاتورة الواحدة مبتديش رصيد سالب، لكن العميل نفسه ممكن يبقى دافع زيادة على مجموع فواتيره،
+// فبنفصلها: remaining اللي عليه، و credit اللي ليه.
+export const customerBalance = (orders) => {
+    const list = Array.isArray(orders) ? orders : [];
+    const total = list.reduce((sum, o) => sum + orderTotal(o), 0);
+    const paid = list.reduce((sum, o) => sum + orderPaid(o), 0);
+    const net = total - paid;
+    return {
+        total,
+        paid,
+        net,
+        remaining: Math.max(0, net),
+        credit: Math.max(0, -net),
+    };
+};

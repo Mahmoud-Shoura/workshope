@@ -10,6 +10,28 @@ import './CuttingOptimizer.css';
 // مفتاح تخزين جديد خاص بشغل التقطيع (لا يمس أي مفتاح قديم)
 const JOB_KEY = 'cutting_sheet_job';
 
+// معرّف فريد لكل صف قطعة.
+// قبل كده كان عدّاد بيبدأ من 1000 كل مرة الصفحة تفتح، فلما الصفوف المحفوظة كانت بتترجع
+// والعدّاد يبدأ من الأول تاني، الصف الجديد كان بياخد نفس معرّف صف قديم — وساعتها
+// التعديل في صف كان بيعدّل الصفين مع بعض، والقيمة كانت بتتقلب في الخانة.
+let pieceIdSeq = 0;
+const newPieceId = () => {
+    pieceIdSeq += 1;
+    return `p-${Date.now().toString(36)}-${pieceIdSeq.toString(36)}`;
+};
+
+// أي قايمة قطع بتيجي من التخزين: كل صف لازم ياخد معرّف متميز، ولو فيه تكرار قديم يتصلح
+const withUniqueIds = (list) => {
+    const seen = new Set();
+    return (Array.isArray(list) ? list : []).map((row) => {
+        const raw = row && row.id !== undefined && row.id !== null && row.id !== '' ? row.id : null;
+        let id = raw;
+        if (id === null || seen.has(String(id))) id = newPieceId();
+        seen.add(String(id));
+        return { ...row, id };
+    });
+};
+
 const DEFAULT_JOB = {
     unit: 'cm',
     sheetW: '321',
@@ -26,7 +48,7 @@ function loadJob() {
         if (!raw) return DEFAULT_JOB;
         const job = JSON.parse(raw);
         if (!job || !Array.isArray(job.pieces)) return DEFAULT_JOB;
-        return { ...DEFAULT_JOB, ...job };
+        return { ...DEFAULT_JOB, ...job, pieces: withUniqueIds(job.pieces) };
     } catch {
         return DEFAULT_JOB;
     }
@@ -47,7 +69,7 @@ function loadRodJob() {
         if (!raw) return DEFAULT_ROD_JOB;
         const job = JSON.parse(raw);
         if (!job || !Array.isArray(job.pieces)) return DEFAULT_ROD_JOB;
-        return { ...DEFAULT_ROD_JOB, ...job };
+        return { ...DEFAULT_ROD_JOB, ...job, pieces: withUniqueIds(job.pieces) };
     } catch {
         return DEFAULT_ROD_JOB;
     }
@@ -101,7 +123,6 @@ export function CuttingOptimizer() {
     const [sharing, setSharing] = useState(false);
     const resultsRef = useRef(null);
     const printRef = useRef(null);
-    const nextId = useRef(1000);
 
     // الإحصائيات بتتحسب من التوزيع الحالي (بعد أي تحريك يدوي)
     const stats = React.useMemo(
@@ -166,8 +187,7 @@ export function CuttingOptimizer() {
         const chosen = typeName ? groups.list.filter(g => g.name === typeName) : groups.list;
         const rows = [];
         chosen.forEach(g => g.rows.forEach(r => {
-            nextId.current += 1;
-            rows.push({ id: nextId.current, label: g.name, w: fromMm(Math.round(r.w * 10), unit), h: fromMm(Math.round(r.l * 10), unit), qty: String(r.q) });
+            rows.push({ id: newPieceId(), label: g.name, w: fromMm(Math.round(r.w * 10), unit), h: fromMm(Math.round(r.l * 10), unit), qty: String(r.q) });
         }));
         if (rows.length) setPieces(rows);
         setSelType(typeName);
@@ -216,9 +236,8 @@ export function CuttingOptimizer() {
     };
 
     const addPiece = () => {
-        nextId.current += 1;
         // الصف الجديد بيتضاف فوق (قبل القطع الموجودة) عشان ميحتاجش سكرول لتحت
-        setPieces(prev => [{ id: nextId.current, label: '', w: '', h: '', qty: '1' }, ...prev]);
+        setPieces(prev => [{ id: newPieceId(), label: '', w: '', h: '', qty: '1' }, ...prev]);
         setTimeout(() => {
             const row = document.querySelector('.cutting-pieces-list .cutting-piece-row');
             const inp = row && row.querySelectorAll('input[type="text"]')[1];
@@ -329,8 +348,7 @@ export function CuttingOptimizer() {
     };
 
     const addRodPiece = () => {
-        nextId.current += 1;
-        setRodPieces(prev => [{ id: nextId.current, label: '', len: '', qty: '1' }, ...prev]);
+        setRodPieces(prev => [{ id: newPieceId(), label: '', len: '', qty: '1' }, ...prev]);
     };
 
     const removeRodPiece = (id) => {
@@ -356,7 +374,7 @@ export function CuttingOptimizer() {
             rows.push({ label: name, len: fromMm(Math.round(L * 10), unit), qty: String(mult * q) });
             if (W > 0) rows.push({ label: name, len: fromMm(Math.round(W * 10), unit), qty: String(mult * q) });
         });
-        const list = rows.map(r => { nextId.current += 1; return { id: nextId.current, ...r }; });
+        const list = rows.map(r => ({ id: newPieceId(), ...r }));
         if (list.length) setRodPieces(list);
         setSelType(typeName);
         setRodResult(null);
