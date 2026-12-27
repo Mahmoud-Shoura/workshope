@@ -699,7 +699,14 @@ function useGlassStoreInternal() {
         const baseCost = updatedFields.baseCost !== undefined ? Number(updatedFields.baseCost) : (order.baseCost || 0);
         const totalArea = updatedFields.totalArea !== undefined ? Number(updatedFields.totalArea) : (order.totalArea || 0);
 
+        // بنقرا الـmeta القديمة الأول ونحدّث عليها، عشان أي مفتاح موجود (زي kind
+        // أو ملاحظة الحساب القديم أو صورة الدفتر) ميتشالش مع التعديل
+        let prevMeta = {};
+        if (order.status && typeof order.status === 'string' && order.status.trim().startsWith('{')) {
+            try { prevMeta = JSON.parse(order.status); } catch { prevMeta = {}; }
+        }
         const meta = {
+            ...prevMeta,
             status: updatedFields.status || order.status || 'pending',
             serialNumber,
             adjustments,

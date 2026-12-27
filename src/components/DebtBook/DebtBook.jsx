@@ -3,6 +3,7 @@ import { Search, MessageCircle, Wallet, AlertCircle, X, PlusCircle, BookOpen } f
 import { useGlassStore } from '../../hooks/useGlassStore';
 import { customerBalance } from '../../utils/orderMoney';
 import { OpeningModal } from '../History/OpeningModal';
+import { isOpening } from '../../utils/openings';
 import { RecordPaymentModal } from '../History/RecordPaymentModal';
 import './DebtBook.css';
 
@@ -64,11 +65,27 @@ export function DebtBook() {
         return [...map.values()]
             .map((entry) => {
                 const balance = customerBalance(entry.orders);
-                return { ...entry, remaining: balance.remaining, credit: balance.credit, paid: balance.paid, total: balance.total };
+                // المتبقي الجاي من الحسابات القديمة لوحده
+                const openingRemaining = entry.orders.reduce((sum, o) => {
+                    if (!isOpening(o)) return sum;
+                    const paid = Number(o.deposit || 0) + (Array.isArray(o.payment_history) ? o.payment_history : [])
+                        .reduce((s2, p) => s2 + Number(p.amount || 0), 0);
+                    return sum + Math.max(0, Number(o.total_cost ?? o.totalCost ?? 0) - paid);
+                }, 0);
+                const openingsCount = entry.orders.filter(isOpening).length;
+                return {
+                    ...entry,
+                    remaining: balance.remaining,
+                    credit: balance.credit,
+                    paid: balance.paid,
+                    total: balance.total,
+                    openingRemaining,
+                    openingsCount,
+                };
             })
             .filter(d => d.remaining > 0.01)
             .sort((a, b) => b.remaining - a.remaining);
-    }, [orders]);
+    }, [orders, openings]);
 
     const filtered = useMemo(() => {
         const q = searchQuery.trim();
@@ -191,7 +208,15 @@ export function DebtBook() {
                                         <span className="debtbook-no-phone">لا يوجد رقم محفوظ</span>
                                     )}
                                     {' • '}
-                                    {d.invoices} فاتورة
+                                    {d.invoices > 0 ? `${d.invoices} فاتورة` : 'حساب قديم'}
+                                    {d.invoices > 0 && d.openingsCount > 0 ? (
+                                        <>
+                                            {' • '}
+                                            <span className="debtbook-opening-note">
+                                                منها {formatMoney(d.openingRemaining)} ج.م حساب قديم
+                                            </span>
+                                        </>
+                                    ) : null}
                                 </span>
                             </div>
                             <div className="debtbook-row-side">

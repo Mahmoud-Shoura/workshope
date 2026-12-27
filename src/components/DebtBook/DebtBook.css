@@ -325,3 +325,9 @@
     font-weight: 700;
     cursor: pointer;
 }
+
+/* تفصيل الحساب القديم جوه سطر العميل في دفتر الديون */
+.debtbook-opening-note {
+    color: #1565c0;
+    font-weight: 700;
+}
