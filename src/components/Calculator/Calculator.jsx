@@ -66,13 +66,33 @@ function normalizeGroup(g) {
     return rest;
 }
 
+// معرّف فريد للمجموعة — مش مجرد الوقت، عشان دوسة مزدوجة على «إضافة مجموعة» في نفس اللحظة
+// متعملش مجموعتين بنفس المعرّف (وساعتها التعديل في واحدة كان بيأثر على التانية).
+let groupIdSeq = 0;
+const newGroupId = () => {
+    groupIdSeq += 1;
+    return `g-${Date.now().toString(36)}-${groupIdSeq.toString(36)}`;
+};
+
+// أي مسودة بترجع من التخزين: كل مجموعة لازم ياخد معرّف متميز، ولو فيه تكرار يتصلح
+const withUniqueGroupIds = (list) => {
+    const seen = new Set();
+    return (Array.isArray(list) ? list : []).map((g) => {
+        const raw = g && g.id !== undefined && g.id !== null && g.id !== '' ? g.id : null;
+        let id = raw;
+        if (id === null || seen.has(String(id))) id = newGroupId();
+        seen.add(String(id));
+        return { ...g, id };
+    });
+};
+
 function loadDraft() {
     try {
         const raw = localStorage.getItem(DRAFT_KEY);
         if (!raw) return null;
         const draft = JSON.parse(raw);
         if (Array.isArray(draft?.groups)) {
-            draft.groups = draft.groups.map(normalizeGroup);
+            draft.groups = withUniqueGroupIds(draft.groups.map(normalizeGroup));
         }
         return draft;
     } catch { return null; }
@@ -125,7 +145,7 @@ export function Calculator() {
         if (fabHidden) setQuickOpen(false);
     }, [fabHidden]);
 
-    const makeGroup = (id = Date.now(), colorIdx = 0) => ({
+    const makeGroup = (id = newGroupId(), colorIdx = 0) => ({
         colorIdx,
         id,
         typeId: glassTypes[0]?.id || '',
@@ -195,7 +215,7 @@ export function Calculator() {
                         extras = [{ unit: 'linear_x2', price: String(item.linearPrice) }];
                     }
                     groupMap[key] = {
-                        id: Date.now() + Math.random(),
+                        id: newGroupId(),
                         typeId: item.typeId,
                         inputText: '',
                         extras
@@ -370,7 +390,8 @@ export function Calculator() {
     };
 
     const addGroup = () => {
-        setGroups([...groups, makeGroup(Date.now(), nextColorIdx(groups))]);
+        // تحديث وظيفي: دوسة مزدوجة سريعة على الزرار بتضيف مجموعتين، مش واحدة
+        setGroups(prev => [...prev, makeGroup(newGroupId(), nextColorIdx(prev))]);
     };
 
     // كتابة المقاسات: مبنعرضش رسالة خطأ على سطر لسه بيتكتب، بنستنى الكتابة تهدى شوية
@@ -1517,7 +1538,7 @@ export function Calculator() {
                                         if (isActive) {
                                             setActiveButtons(activeButtons.filter(id => id !== btn.id));
                                         } else {
-                                            setActiveButtons([...activeButtons, btn.id]);
+                                            setActiveButtons(prev => [...prev, btn.id]);
                                         }
                                     }}
                                     className={`btn-adjustment ${isActive ? 'active' : ''} ${isDiscount ? 'discount' : 'fee'}`}

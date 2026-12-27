@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
     MessageCircle, ArrowRight, Trash2, Search, User, Phone,
-    Edit2, CheckCircle, Printer, Square, CheckSquare, XCircle, X, Loader2, Wallet
+    Edit2, CheckCircle, Printer, Square, CheckSquare, XCircle, X, Loader2, Wallet, BookOpen
 } from 'lucide-react';
 import { useGlassStore } from '../../hooks/useGlassStore';
 import { PrintSheetModal } from '../PrintSheet/PrintSheetModal';
@@ -15,6 +15,9 @@ import qrSiteUrl from '../../assets/qr-site.png?inline';
 import { serialLabel } from '../../utils/serial';
 import { orderTotal, orderDeposit, orderPaid, orderRemaining, customerBalance } from '../../utils/orderMoney';
 import { RecordPaymentModal } from './RecordPaymentModal';
+import { OpeningModal } from './OpeningModal';
+import { openingPhotoUrl } from '../../lib/openingPhoto';
+import { isOpening } from '../../utils/openings';
 import { hueForSerial } from '../../utils/tint';
 import '../../utils/tint.css';
 import './History.css';
@@ -302,12 +305,16 @@ function MultiPrintModal({ orders, onClose, printSettings }) {
    Main History Component
 ═══════════════════════════════════════════════════ */
 export function History({ onViewChange }) {
-    const { orders, deleteOrder, markOrderPaid, userRole, printSettings } = useGlassStore();
+    const { orders, openings = [], saveOpening, updateOpening, deleteOpening, deleteOrder, markOrderPaid, userRole, printSettings } = useGlassStore();
     const isEmployee = userRole === 'employee';
     const [selectedCustomerName, setSelectedCustomerName] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [printSheetOrder, setPrintSheetOrder] = useState(null);
     const [showPaymentModal, setShowPaymentModal] = useState(false);
+    // نافذة الحساب القديم: null = مقفولة، {} = جديد، {opening} = تعديل
+    const [openingModal, setOpeningModal] = useState(null);
+    // عرض صورة صفحة الدفتر في نفس الشاشة (بدل تاب جديد ممكن يتحجب على الموبايل)
+    const [openingPhotoView, setOpeningPhotoView] = useState('');
 
     // Multi-select state
     const [selectedOrderIds, setSelectedOrderIds] = useState(new Set());
@@ -487,12 +494,19 @@ export function History({ onViewChange }) {
         const rawPhone = selected.map(o => o.customer_phone || o.phoneNumber).find(Boolean) || fallbackPhone;
         const phone = formatPhone(rawPhone);
 
+        // الحسابات القديمة للعميل ده بتتحسب معاه في الكشف
+        const customerOpeningsForMsg = (openings || []).filter((o) => {
+            const n = (o.customer_name || o.customerName || '').trim() || 'عميل نقدي / بدون اسم';
+            return n === customerName;
+        });
+
         let grandTotal = 0;
         let grandPaid = 0;
-        const selectedBalance = customerBalance(selected);
+        const selectedBalance = customerBalance([...selected, ...customerOpeningsForMsg]);
 
         let msg = `*كشف حساب مجمّع - ${customerName}* (${workshopName})\n`;
         msg += `عدد الفواتير: ${selected.length}\n`;
+        if (customerOpeningsForMsg.length) msg += `حسابات قديمة: ${customerOpeningsForMsg.length}\n`;
         msg += `━━━━━━━━━━━━━━━━\n\n`;
 
         selected.forEach((order, idx) => {
@@ -513,6 +527,17 @@ export function History({ onViewChange }) {
                 msg += `  ${i + 1}. ${item.typeName}: ${desc} — ${Number(item.cost || 0).toFixed(2)} ج.م\n`;
             });
             msg += `  • الإجمالي: ${total.toFixed(2)} ج.م | المدفوع: ${paid.toFixed(2)} ج.م | المتبقي: ${rem.toFixed(2)} ج.م\n\n`;
+        });
+
+        customerOpeningsForMsg.forEach((op) => {
+            const total = orderTotal(op);
+            const paid = orderPaid(op);
+            grandTotal += total;
+            grandPaid += paid;
+            const ref = op.ledgerRef ? ` — رقم الحساب القديم: ${op.ledgerRef}` : '';
+            msg += `📘 *حساب قديم* (${formatDateFull(op.date)})${ref}\n`;
+            if (op.openingNote) msg += `  • ${op.openingNote}\n`;
+            msg += `  • الإجمالي: ${total.toFixed(2)} ج.م | المدفوع: ${paid.toFixed(2)} ج.م\n\n`;
         });
 
         msg += `━━━━━━━━━━━━━━━━\n`;
@@ -554,11 +579,26 @@ export function History({ onViewChange }) {
             if (phone && !groups[name].phoneNumber) groups[name].phoneNumber = phone;
         });
 
-        // رصيد كل عميل محسوب على مجموع فواتيره: الزيادة في فاتورة بتتخصم من اللي عليه في التانية
+        // الحسابات القديمة: بتتضاف على العميل بنفس اسمه (من غير ما تتحسب فاتورة)
+        (openings || []).forEach((op) => {
+            const rawName = (op.customer_name || op.customerName || '').trim();
+            const name = rawName || 'عميل نقدي / بدون اسم';
+            const phone = op.customer_phone || op.customerPhone || '';
+            if (!groups[name]) {
+                groups[name] = { customerName: name, isNameless: !rawName, phoneNumber: phone, ordersCount: 0, totalCost: 0, totalDeposit: 0, totalRemaining: 0, orders: [] };
+            }
+            groups[name].openings = [...(groups[name].openings || []), op];
+            if (phone && !groups[name].phoneNumber) groups[name].phoneNumber = phone;
+        });
+
+        // رصيد كل عميل محسوب على مجموع فواتيره + حساباته القديمة:
+        // الزيادة في فاتورة بتتخصم من اللي عليه في التانية
         const withBalance = Object.values(groups).map((customer) => {
-            const balance = customerBalance(customer.orders);
+            const customerOpenings = customer.openings || [];
+            const balance = customerBalance([...customer.orders, ...customerOpenings]);
             return {
                 ...customer,
+                openings: customerOpenings,
                 totalCost: balance.total,
                 totalDeposit: balance.paid,
                 totalRemaining: balance.remaining,
@@ -589,7 +629,7 @@ export function History({ onViewChange }) {
     // Clear selection when switching views
     useEffect(() => { setSelectedOrderIds(new Set()); }, [selectedCustomerName]);
 
-    if (!orders || orders.length === 0) {
+    if ((!orders || orders.length === 0) && (!openings || openings.length === 0)) {
         return (
             <div className="history-empty">
                 <h2>سجل الطلبات فارغ</h2>
@@ -604,6 +644,7 @@ export function History({ onViewChange }) {
     if (selectedCustomer) {
         const allCustomerOrders = [...selectedCustomer.orders].sort((a, b) => new Date(b.date) - new Date(a.date));
         const sortedOrders = allCustomerOrders;
+        const customerOpenings = [...(selectedCustomer.openings || [])].sort((a, b) => new Date(b.date) - new Date(a.date));
 
         const paymentLog = allCustomerOrders.flatMap(order => {
             const serial = order.serialNumber || order.serial_number || '';
@@ -643,6 +684,17 @@ export function History({ onViewChange }) {
                             تسجيل دفعة
                         </button>
                     )}
+                    {!isEmployee && (
+                        <button
+                            type="button"
+                            className="btn-opening-balance"
+                            onClick={() => setOpeningModal({})}
+                            title="رصيد افتتاحي من الدفتر القديم — مش فاتورة"
+                        >
+                            <BookOpen size={16} />
+                            حساب قديم
+                        </button>
+                    )}
                 </div>
 
                 {/* Stats */}
@@ -655,6 +707,46 @@ export function History({ onViewChange }) {
                         {selectedCustomer.credit > 0.01 ? (
                             <div className="stat-card text-green-card"><span className="stat-label">دفع زيادة (رصيد له)</span><span className="stat-value">{selectedCustomer.credit.toLocaleString()} ج.م</span></div>
                         ) : null}
+                    </div>
+                )}
+
+                {/* الحسابات القديمة (أرصدة افتتاحية) */}
+                {!isEmployee && customerOpenings.length > 0 && (
+                    <div className="opening-list">
+                        <div className="opening-list-head">
+                            <h3>الحسابات القديمة</h3>
+                            <span className="opening-list-count">{customerOpenings.length}</span>
+                        </div>
+                        <div className="opening-list-rows">
+                            {customerOpenings.map((op) => (
+                                <div key={op.id} className="opening-row">
+                                    <span className="opening-row-badge">حساب قديم</span>
+                                    <span className="opening-row-main">
+                                        <strong>{Number(op.total_cost ?? op.totalCost ?? 0).toLocaleString()} ج.م</strong>
+                                        <span className="opening-row-meta">
+                                            {op.ledgerRef ? `رقم الحساب: ${op.ledgerRef}` : 'بدون رقم حساب'}
+                                            {op.date ? ` • ${formatDateFull(op.date)}` : ''}
+                                            {op.openingNote ? ` • ${op.openingNote}` : ''}
+                                        </span>
+                                    </span>
+                                    <span className="opening-row-actions">
+                                        {op.photoPath ? (
+                                            <button
+                                                type="button"
+                                                className="opening-row-photo"
+                                                onClick={async () => {
+                                                    const url = await openingPhotoUrl(op.photoPath);
+                                                    if (url) setOpeningPhotoView(url);
+                                                }}
+                                            >
+                                                صورة الدفتر
+                                            </button>
+                                        ) : null}
+                                        <button type="button" onClick={() => setOpeningModal({ opening: op })}>تعديل</button>
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
                     </div>
                 )}
 
@@ -928,8 +1020,27 @@ export function History({ onViewChange }) {
                 {/* Record Payment Modal */}
                 {showPaymentModal && (
                     <RecordPaymentModal
-                        customer={selectedCustomer}
+                        customer={{ ...selectedCustomer, orders: [...sortedOrders, ...customerOpenings] }}
                         onClose={() => setShowPaymentModal(false)}
+                    />
+                )}
+
+                {openingPhotoView ? (
+                    <div className="opening-photo-view" onClick={() => setOpeningPhotoView('')} role="dialog" aria-label="صورة صفحة الدفتر">
+                        <img src={openingPhotoView} alt="صورة صفحة الدفتر القديم" onClick={(e) => e.stopPropagation()} />
+                        <button type="button" className="opening-photo-view-close" onClick={() => setOpeningPhotoView('')}>
+                            <X size={16} aria-hidden="true" />
+                            <span>إغلاق</span>
+                        </button>
+                    </div>
+                ) : null}
+
+                {openingModal && (
+                    <OpeningModal
+                        customerName={selectedCustomer.customerName}
+                        customerPhone={selectedCustomer.phoneNumber}
+                        opening={openingModal.opening || null}
+                        onClose={() => setOpeningModal(null)}
                     />
                 )}
 

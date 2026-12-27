@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { syncOrderInventory } from '../utils/inventoryLink';
 import { toastError } from '../components/Toast/toast';
 import { errorText } from '../utils/errorText';
+import { isOpening } from '../utils/openings';
 
 export const generateSerialNumber = (orders = []) => {
     let maxNum = 1000;
@@ -27,10 +28,17 @@ export const normalizeOrder = (o, index = 0, totalOrders = 1) => {
             meta = {};
         }
     }
+    const kind = meta.kind || o.kind || 'invoice';
     const fallbackSerial = `#INV-${1000 + (totalOrders - index)}`;
-    const serialNumber = meta.serialNumber || o.serial_number || o.serialNumber || fallbackSerial;
+    const serialNumber = kind === 'opening'
+        ? ''
+        : (meta.serialNumber || o.serial_number || o.serialNumber || fallbackSerial);
     return {
         ...o,
+        kind,
+        ledgerRef: meta.ledgerRef || o.ledgerRef || '',
+        photoPath: meta.photoPath || o.photoPath || '',
+        openingNote: meta.note || o.openingNote || '',
         status: meta.status || o.status || 'pending',
         serialNumber,
         serial_number: serialNumber,
@@ -86,6 +94,8 @@ function useGlassStoreInternal() {
     const [glassTypes, setGlassTypes] = useState([]);
     const [customButtons, setCustomButtons] = useState([]);
     const [orders, setOrders] = useState([]);
+    // الحسابات القديمة (أرصدة افتتاحية) — سطور في نفس الجدول بس متعلّمة إنها مش فواتير
+    const [openings, setOpenings] = useState([]);
     const [printSettings, setPrintSettings] = useState(DEFAULT_PRINT_SETTINGS);
 
     const [loading, setLoading] = useState(true);
@@ -176,7 +186,8 @@ function useGlassStoreInternal() {
         setCustomButtons(buttons || []);
         const rawOrders = dbOrders || [];
         const normalizedOrders = rawOrders.map((o, idx) => normalizeOrder(o, idx, rawOrders.length));
-        setOrders(normalizedOrders);
+        setOrders(normalizedOrders.filter(o => !isOpening(o)));
+        setOpenings(normalizedOrders.filter(o => isOpening(o)));
         // رجّع الافتراضي الأول عشان إعدادات نشاط ما تفضلش ظاهرة في نشاط تانية
         setPrintSettings(print || DEFAULT_PRINT_SETTINGS);
     };
@@ -484,6 +495,82 @@ function useGlassStoreInternal() {
         }
     };
 
+    // ── الحساب القديم: إنشاء/تعديل/مسح ──
+    const buildOpeningMeta = (fields) => JSON.stringify({
+        kind: 'opening',
+        status: 'opening',
+        serialNumber: null,
+        ledgerRef: String(fields.ledgerRef || '').trim(),
+        note: String(fields.note || '').trim(),
+        photoPath: String(fields.photoPath || ''),
+        adjustments: [],
+        activeButtons: [],
+        baseCost: 0,
+        totalArea: 0,
+    });
+
+    const saveOpening = async ({ customerName, customerPhone, amount, ledgerRef, date, note, photoPath }) => {
+        if (!activeWorkshop) return null;
+        const value = Number(amount) || 0;
+        const payload = {
+            workshop_id: activeWorkshop.id,
+            customer_name: customerName,
+            customer_phone: customerPhone || '',
+            total_cost: value,
+            deposit: 0,
+            remaining_balance: value,
+            items: [],
+            payment_history: [],
+            status: buildOpeningMeta({ ledgerRef, note, photoPath }),
+            date: date ? new Date(`${date}T10:00:00`).toISOString() : new Date().toISOString(),
+        };
+        const { data, error } = await supabase.from('orders').insert(payload).select().single();
+        if (error) {
+            console.error('saveOpening error:', error);
+            toastError('الحساب القديم ماتحفظش: ' + errorText(error));
+            return null;
+        }
+        // مهم: status لازم يفضل نص JSON عشان normalizeOrder يقرأ الملاحظة والمسار منه
+        const normalized = normalizeOrder({ ...data, ...JSON.parse(payload.status), status: payload.status });
+        setOpenings(prev => [normalized, ...prev]);
+        return normalized;
+    };
+
+    const updateOpening = async (id, { amount, ledgerRef, date, note, photoPath }) => {
+        let current = openings.find(o => o.id === id);
+        if (!current) {
+            // الحساب ممكن يكون لسه اتضاف في نفس اللحظة (رفع الصورة بعد الحفظ مباشرة)
+            const { data } = await supabase.from('orders').select('*').eq('id', id).maybeSingle();
+            if (!data) return null;
+            current = normalizeOrder(data);
+        }
+        const value = Number(amount) || 0;
+        const paid = Number(current.deposit || 0) + (Array.isArray(current.payment_history) ? current.payment_history : [])
+            .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+        const payload = {
+            customer_name: current.customer_name || current.customerName,
+            customer_phone: current.customer_phone || current.customerPhone || '',
+            total_cost: value,
+            remaining_balance: Math.max(0, value - paid),
+            status: buildOpeningMeta({ ledgerRef, note, photoPath: photoPath !== undefined ? photoPath : (current.photoPath || '') }),
+            date: date ? new Date(`${date}T10:00:00`).toISOString() : current.date,
+        };
+        const { data, error } = await supabase.from('orders').update(payload).eq('id', id).select().single();
+        if (error) {
+            console.error('updateOpening error:', error);
+            toastError('التعديل ماحصلش: ' + errorText(error));
+            return null;
+        }
+        const normalized = normalizeOrder({ ...data, ...JSON.parse(payload.status), status: payload.status });
+        setOpenings(prev => prev.map(o => (o.id === id ? normalized : o)));
+        return normalized;
+    };
+
+    const deleteOpening = async (id) => {
+        const { error } = await supabase.from('orders').delete().eq('id', id);
+        if (!error) setOpenings(prev => prev.filter(o => o.id !== id));
+    };
+
     const deleteOrder = async (id) => {
         const order = orders.find(o => o.id === id);
         // رجّع كميات المخزون اللي الفاتورة خصمتها قبل المسح
@@ -514,7 +601,7 @@ function useGlassStoreInternal() {
     // بيكتب في نفس payment_history اللي سجل الدفعات وكشف الطباعة بيقرأوا منه،
     // وبيرجّع { ok } عشان الشاشة تعرف تعرض نجاح أو خطأ
     const updateOrderPayment = async (orderId, payment) => {
-        const order = orders.find(o => o.id === orderId);
+        const order = orders.find(o => o.id === orderId) || openings.find(o => o.id === orderId);
         if (!order) return { ok: false, errorText: 'الفاتورة مش موجودة' };
 
         const amount = Number(payment?.amount);
@@ -545,14 +632,14 @@ function useGlassStoreInternal() {
 
         if (error) return { ok: false, errorText: errorText(error) };
 
-        setOrders(prev => prev.map(o => (o.id === orderId
-            ? normalizeOrder({ ...o, ...(data || {}), payment_history: updatedHistory, remaining_balance: newRemaining })
-            : o)));
+        const patched = normalizeOrder({ ...order, ...(data || {}), payment_history: updatedHistory, remaining_balance: newRemaining });
+        setOrders(prev => prev.map(o => (o.id === orderId ? patched : o)));
+        setOpenings(prev => prev.map(o => (o.id === orderId ? patched : o)));
         return { ok: true, payment: newPayment, remaining: newRemaining };
     };
 
     const markOrderPaid = async (orderId) => {
-        const order = orders.find(o => o.id === orderId);
+        const order = orders.find(o => o.id === orderId) || openings.find(o => o.id === orderId);
         if (!order) {
             console.error('markOrderPaid: الفاتورة مش موجودة', orderId);
             return;
@@ -586,11 +673,13 @@ function useGlassStoreInternal() {
             return;
         }
 
-        setOrders(prev => prev.map(o => (o.id === orderId ? normalizeOrder({ ...o, ...data, remaining_balance: 0 }) : o)));
+        const patched = normalizeOrder({ ...order, ...data, remaining_balance: 0 });
+        setOrders(prev => prev.map(o => (o.id === orderId ? patched : o)));
+        setOpenings(prev => prev.map(o => (o.id === orderId ? patched : o)));
     };
 
     const updateOrder = async (orderId, updatedFields) => {
-        const order = orders.find(o => o.id === orderId);
+        const order = orders.find(o => o.id === orderId) || openings.find(o => o.id === orderId);
         if (!order) return null;
 
         const dbFields = {};
@@ -1082,6 +1171,10 @@ function useGlassStoreInternal() {
         updateCustomButton,
         deleteCustomButton,
         orders,
+        openings,
+        saveOpening,
+        updateOpening,
+        deleteOpening,
         saveOrder,
         deleteOrder,
         updateOrderPayment,

@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Search, MessageCircle, Wallet, AlertCircle, X, PlusCircle } from 'lucide-react';
+import { Search, MessageCircle, Wallet, AlertCircle, X, PlusCircle, BookOpen } from 'lucide-react';
 import { useGlassStore } from '../../hooks/useGlassStore';
 import { customerBalance } from '../../utils/orderMoney';
+import { OpeningModal } from '../History/OpeningModal';
 import { RecordPaymentModal } from '../History/RecordPaymentModal';
 import './DebtBook.css';
 
@@ -18,10 +19,12 @@ const formatPhone = (raw) => {
 const formatMoney = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
 export function DebtBook() {
-    const { orders = [], printSettings, userRole } = useGlassStore();
+    const { orders = [], openings = [], printSettings, userRole } = useGlassStore();
     const [searchQuery, setSearchQuery] = useState('');
     // العميل اللي بنسجل له دفعة من نفس الشاشة
     const [payFor, setPayFor] = useState(null);
+    // نافذة الحساب القديم: null = مقفولة، {name} = عميل
+    const [openingFor, setOpeningFor] = useState(null);
 
     const isEmployee = userRole === 'employee';
 
@@ -42,6 +45,21 @@ export function DebtBook() {
                 if (p) entry.phone = p;
             }
         });
+        // الحسابات القديمة بتتحسب مع العميل زي أي رصيد عليه (من غير ما تتحسب فاتورة)
+        (openings || []).forEach((op) => {
+            const name = (op.customer_name || op.customerName || '').trim();
+            if (!name) return;
+            if (!map.has(name)) {
+                map.set(name, { name, phone: null, invoices: 0, orders: [] });
+            }
+            const entry = map.get(name);
+            entry.orders.push(op);
+            if (!entry.phone) {
+                const p = formatPhone(op.customer_phone || op.customerPhone);
+                if (p) entry.phone = p;
+            }
+        });
+
         // الرصيد بيتحسب على مستوى العميل: لو دفع زيادة على فاتورة، الزيادة بتتخصم من اللي عليه
         return [...map.values()]
             .map((entry) => {
@@ -69,7 +87,10 @@ export function DebtBook() {
     // فواتير عميل واحد، بشكل اللي نافذة تسجيل الدفعة محتاجاه
     const customerFor = (name) => ({
         customerName: name,
-        orders: (orders || []).filter((o) => ((o.customer_name || o.customerName || '').trim()) === name),
+        orders: [
+            ...(orders || []).filter((o) => ((o.customer_name || o.customerName || '').trim()) === name),
+            ...(openings || []).filter((o) => ((o.customer_name || o.customerName || '').trim()) === name),
+        ],
     });
 
     // فتح فواتير العميل في السجل (السجل بيقرأ اسم العميل من الهاش)
@@ -186,6 +207,18 @@ export function DebtBook() {
                                     <PlusCircle size={16} />
                                     دفعة
                                 </button>
+                                {!isEmployee && (
+                                    <button
+                                        type="button"
+                                        className="debtbook-opening-btn"
+                                        title="رصيد افتتاحي من الدفتر القديم — مش فاتورة"
+                                        aria-label={`حساب قديم لـ ${d.name}`}
+                                        onClick={(e) => { e.stopPropagation(); setOpeningFor({ name: d.name, phone: d.phone }); }}
+                                    >
+                                        <BookOpen size={16} />
+                                        حساب قديم
+                                    </button>
+                                )}
                                 {d.phone ? (
                                     <a
                                         className="debtbook-whatsapp-btn"
@@ -218,6 +251,14 @@ export function DebtBook() {
                 <RecordPaymentModal
                     customer={customerFor(payFor)}
                     onClose={() => setPayFor(null)}
+                />
+            )}
+
+            {openingFor && (
+                <OpeningModal
+                    customerName={openingFor.name}
+                    customerPhone={openingFor.phone}
+                    onClose={() => setOpeningFor(null)}
                 />
             )}
         </div>

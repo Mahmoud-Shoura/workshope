@@ -11,6 +11,9 @@ const num = (v) => {
     return Number.isFinite(n) ? n : 0;
 };
 
+// معرّف فريد للعامل والحساب
+const uid = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
 const todayISO = () => {
     const d = new Date();
     const p = (n) => String(n).padStart(2, '0');
@@ -532,7 +535,7 @@ export function Wages() {
             openWorker(exists.id);
             return;
         }
-        const worker = { id: `worker-${Date.now()}`, name, method: newWorkerMethod, createdAt: new Date().toISOString() };
+        const worker = { id: uid('worker'), name, method: newWorkerMethod, createdAt: new Date().toISOString() };
         setStore({ ...data, workers: [worker, ...data.workers] });
         setNewWorkerName('');
         setNewWorkerMethod('hourly');
@@ -586,7 +589,7 @@ export function Wages() {
         const entry = {
             ...form,
             workerId: activeWorker.id,
-            id: form.id || `entry-${Date.now()}`,
+            id: form.id || uid('entry'),
             savedAt: new Date().toISOString(),
         };
         const total = entryTotal(entry, method);

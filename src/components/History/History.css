@@ -1677,3 +1677,159 @@
     white-space: nowrap;
     unicode-bidi: isolate;
 }
+
+/* ═══════════ v50: الحساب القديم (رصيد افتتاحي) ═══════════ */
+.btn-opening-balance {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 14px;
+    border-radius: 10px;
+    border: 1px solid #1565c0;
+    background: rgba(21, 101, 192, 0.08);
+    color: #1565c0;
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.opening-list {
+    margin: 14px 0;
+    border: 1px solid rgba(21, 101, 192, 0.35);
+    border-radius: 12px;
+    background: rgba(21, 101, 192, 0.06);
+    padding: 12px 14px;
+}
+
+.opening-list-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.opening-list-head h3 {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 800;
+    color: #1565c0;
+}
+
+.opening-list-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: #1565c0;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.opening-list-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.opening-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: var(--card-bg, #fff);
+    border: 1px solid var(--border-color, #e5e7eb);
+    flex-wrap: wrap;
+}
+
+.opening-row-badge {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(21, 101, 192, 0.14);
+    color: #1565c0;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.opening-row-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+}
+
+.opening-row-main strong {
+    font-size: 14.5px;
+    font-variant-numeric: tabular-nums;
+}
+
+.opening-row-meta {
+    font-size: 11.5px;
+    opacity: 0.7;
+}
+
+.opening-row-actions button {
+    border: 1px solid var(--border-color, #e5e7eb);
+    background: var(--card-bg, #fff);
+    color: inherit;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+@media (max-width: 640px) {
+    .opening-row { align-items: flex-start; }
+    /* على الموبايل الأزرار بتنزل سطر لوحدها عشان المبلغ والتاريخ ياخدوا العرض كله */
+    .opening-row-main { flex: 1 1 100%; }
+    .opening-row-actions {
+        margin-inline-start: auto;
+        display: flex;
+        gap: 6px;
+    }
+}
+
+/* عرض صورة صفحة الدفتر في نفس الشاشة */
+.opening-photo-view {
+    position: fixed;
+    inset: 0;
+    z-index: 300;
+    background: rgba(15, 20, 28, 0.86);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 18px;
+}
+
+.opening-photo-view img {
+    max-width: 100%;
+    max-height: calc(100% - 70px);
+    object-fit: contain;
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+.opening-photo-view-close {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 16px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}

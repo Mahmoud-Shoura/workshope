@@ -35,7 +35,7 @@ function readDashPeriod(workshopId) {
 }
 
 export function Dashboard({ onViewChange }) {
-    const { orders = [], glassTypes = [], activeWorkshop, userRole, subscription, submitPayment, getPendingPayment } = useGlassStore();
+    const { orders = [], openings = [], glassTypes = [], activeWorkshop, userRole, subscription, submitPayment, getPendingPayment } = useGlassStore();
     const isEmployee = userRole === 'employee';
     const workshopId = activeWorkshop?.id;
 
@@ -149,6 +149,28 @@ export function Dashboard({ onViewChange }) {
         });
     }, [orders, period]);
 
+    // الحسابات القديمة في نفس الفترة: بتزود «المتبقي عند العملاء» بس، مش المبيعات
+    const periodOpenings = useMemo(() => {
+        if (!openings || openings.length === 0) return [];
+        if (period === 'all') return openings;
+        const now = new Date();
+        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        return openings.filter(o => {
+            if (!o.date) return false;
+            const d = new Date(o.date);
+            if (period === 'today') return d >= startOfToday;
+            if (period === 'week') {
+                const weekAgo = new Date(startOfToday);
+                weekAgo.setDate(weekAgo.getDate() - 7);
+                return d >= weekAgo;
+            }
+            if (period === 'month') {
+                return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+            }
+            return true;
+        });
+    }, [openings, period]);
+
     // Compute comprehensive statistics
     const stats = useMemo(() => {
         let totalRevenue = 0;
@@ -204,6 +226,11 @@ export function Dashboard({ onViewChange }) {
             });
         });
 
+        // الحساب القديم مش فاتورة: بيزود المتبقي عند العملاء بس
+        periodOpenings.forEach(op => {
+            totalRemaining += orderRemaining(op);
+        });
+
         const topTypes = Object.values(typeMap).sort((a, b) => b.cost - a.cost).slice(0, 5);
         const topCustomers = Object.values(customerMap).sort((a, b) => b.total - a.total).slice(0, 5);
         const recentOrders = [...filteredOrders].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 6);
@@ -223,7 +250,7 @@ export function Dashboard({ onViewChange }) {
             topCustomers,
             recentOrders
         };
-    }, [filteredOrders]);
+    }, [filteredOrders, periodOpenings]);
 
     return (
         <div className="dash-container">

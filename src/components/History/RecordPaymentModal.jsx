@@ -3,13 +3,16 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useGlassStore } from '../../hooks/useGlassStore';
 import { orderRemaining } from '../../utils/orderMoney';
+import { isOpening } from '../../utils/openings';
 import { toastError, toastSuccess } from '../Toast/toast';
 import './History.css';
 
 // نافذة تسجيل دفعة على فاتورة من فواتير العميل.
 // بتستخدم نفس دالة المخزن updateOrderPayment، فبتكتب في payment_history
 // ونفس المتبقي اللي الفاتورة ودفتر الديون ولوحة الإحصائيات بيقروا منه.
-const orderSerial = (order) => order?.serialNumber || order?.serial_number || '—';
+const orderSerial = (order) => (isOpening(order)
+    ? 'حساب قديم'
+    : (order?.serialNumber || order?.serial_number || '—'));
 
 export function RecordPaymentModal({ customer, onClose }) {
     const { updateOrderPayment } = useGlassStore();

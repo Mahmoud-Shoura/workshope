@@ -1,0 +1,224 @@
+.opening-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 320;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(15, 23, 42, 0.55);
+    overflow: auto;
+}
+
+.opening-card {
+    width: 100%;
+    max-width: 420px;
+    background: var(--card-bg, #fff);
+    color: var(--text-color, #111);
+    border-radius: 16px;
+    padding: 18px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.opening-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.opening-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 16px;
+    font-weight: 800;
+    color: #1565c0;
+}
+
+.opening-close {
+    border: none;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    opacity: 0.7;
+    display: inline-flex;
+}
+
+.opening-customer {
+    margin: 0;
+    font-weight: 800;
+    font-size: 14px;
+}
+
+.opening-hint {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.7;
+    opacity: 0.7;
+}
+
+.opening-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.opening-field > span {
+    font-size: 12.5px;
+    font-weight: 700;
+    opacity: 0.75;
+}
+
+.opening-field input {
+    padding: 10px 12px;
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 10px;
+    background: var(--input-bg, #fff);
+    color: var(--text-color, #111);
+    font-family: inherit;
+    font-size: 14px;
+}
+
+.opening-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.opening-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color, #e5e7eb);
+    background: var(--card-bg, #fff);
+    color: var(--text-color, #111);
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.opening-btn.primary {
+    background: #1565c0;
+    border-color: #1565c0;
+    color: #fff;
+}
+
+.opening-btn.danger {
+    color: #c62828;
+    border-color: rgba(198, 40, 40, 0.4);
+}
+
+.opening-btn.danger.confirm {
+    background: #c62828;
+    color: #fff;
+    border-color: #c62828;
+}
+
+.opening-btn.ghost {
+    margin-inline-start: auto;
+}
+
+.opening-btn:disabled { opacity: 0.6; cursor: default; }
+
+@media (max-width: 480px) {
+    .opening-card { padding: 14px; }
+    .opening-actions { flex-wrap: wrap; }
+}
+
+/* صورة صفحة الدفتر */
+.opening-photo {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 4px;
+}
+
+.opening-photo-label {
+    font-size: 12.5px;
+    font-weight: 700;
+    opacity: 0.75;
+}
+
+.opening-photo-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.opening-photo-thumb {
+    width: 64px;
+    height: 64px;
+    object-fit: cover;
+    border-radius: 10px;
+    border: 1px solid var(--border-color, #e5e7eb);
+}
+
+.opening-photo-empty {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 64px;
+    border-radius: 10px;
+    border: 1px dashed var(--border-color, #e5e7eb);
+    color: #1565c0;
+    opacity: 0.7;
+}
+
+.opening-photo-btns {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.opening-photo-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border-radius: 9px;
+    border: 1px solid #1565c0;
+    background: rgba(21, 101, 192, 0.08);
+    color: #1565c0;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.opening-photo-remove {
+    border: 1px solid rgba(198, 40, 40, 0.4);
+    background: transparent;
+    color: #c62828;
+    border-radius: 9px;
+    padding: 6px 10px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.opening-photo-hint {
+    font-size: 11px;
+    line-height: 1.6;
+    opacity: 0.6;
+}
+
+.opening-spin {
+    animation: openingSpin 0.9s linear infinite;
+}
+
+@keyframes openingSpin {
+    to { transform: rotate(360deg); }
+}
+
+.opening-row-photo {
+    border: 1px solid rgba(21, 101, 192, 0.4) !important;
+    color: #1565c0 !important;
+    margin-inline-end: 6px;
+}
