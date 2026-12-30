@@ -185,7 +185,8 @@ export async function shareInvoicePdf({
     workshopName,
     fileNamePrefix,
     shareTitle: shareTitleOverride,
-    shareText: shareTextOverride
+    shareText: shareTextOverride,
+    fallbackNote
 }) {
     if (!element) {
         throw new Error('عنصر الفاتورة غير موجود');
@@ -329,7 +330,9 @@ export async function shareInvoicePdf({
     document.body.removeChild(link);
     setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
 
-    const waText = encodeURIComponent(`${shareText}\n(تم تحميل ملف الفاتورة PDF على جهازك لمشاركته)`);
+    // ملاحظة الفallback: على الكمبيوتر مفيش طريقة نرفق الملف تلقائياً، فبنقول له إن الملف اتحمّل
+    const note = fallbackNote || '(تم تحميل ملف الفاتورة PDF على جهازك لمشاركته)';
+    const waText = encodeURIComponent(`${shareText}\n${note}`);
     const waUrl = cleanPhone
         ? `https://wa.me/${cleanPhone}?text=${waText}`
         : `https://wa.me/?text=${waText}`;

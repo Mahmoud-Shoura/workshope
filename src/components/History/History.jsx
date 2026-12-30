@@ -2,10 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
     MessageCircle, ArrowRight, Trash2, Search, User, Phone,
-    Edit2, CheckCircle, Printer, Square, CheckSquare, XCircle, X, Loader2, Wallet, BookOpen
+    Edit2, CheckCircle, Printer, Square, CheckSquare, XCircle, X, Loader2, Wallet, BookOpen, FileText
 } from 'lucide-react';
 import { useGlassStore } from '../../hooks/useGlassStore';
 import { PrintSheetModal } from '../PrintSheet/PrintSheetModal';
+import { CustomerStatementModal } from './CustomerStatementModal';
 import { shareInvoicePdf } from '../../utils/pdfShare';
 import { SITE_URL_TEXT } from '../../utils/site';
 import { toastError, toastInfo, toastSuccess } from '../Toast/toast';
@@ -315,6 +316,8 @@ export function History({ onViewChange }) {
     const [openingModal, setOpeningModal] = useState(null);
     // عرض صورة صفحة الدفتر في نفس الشاشة (بدل تاب جديد ممكن يتحجب على الموبايل)
     const [openingPhotoView, setOpeningPhotoView] = useState('');
+    // كشف حساب العميل (كل الفواتير + الحسابات القديمة في صفحة تتطبع)
+    const [showStatement, setShowStatement] = useState(false);
 
     // Multi-select state
     const [selectedOrderIds, setSelectedOrderIds] = useState(new Set());
@@ -695,6 +698,17 @@ export function History({ onViewChange }) {
                             حساب قديم
                         </button>
                     )}
+                    {!isEmployee && (
+                        <button
+                            type="button"
+                            className="btn-customer-statement"
+                            onClick={() => setShowStatement(true)}
+                            title="كشف حساب بالعميل كله — يتطبع أو يتشال PDF"
+                        >
+                            <FileText size={16} />
+                            كشف حساب
+                        </button>
+                    )}
                 </div>
 
                 {/* Stats */}
@@ -1022,6 +1036,17 @@ export function History({ onViewChange }) {
                     <RecordPaymentModal
                         customer={{ ...selectedCustomer, orders: [...sortedOrders, ...customerOpenings] }}
                         onClose={() => setShowPaymentModal(false)}
+                    />
+                )}
+
+                {showStatement && (
+                    <CustomerStatementModal
+                        customerName={selectedCustomer.customerName}
+                        phoneNumber={selectedCustomer.phoneNumber}
+                        orders={sortedOrders}
+                        openings={customerOpenings}
+                        printSettings={printSettings}
+                        onClose={() => setShowStatement(false)}
                     />
                 )}
 

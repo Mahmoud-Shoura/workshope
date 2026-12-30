@@ -1833,3 +1833,19 @@
     font-weight: 700;
     cursor: pointer;
 }
+
+/* زرار كشف حساب العميل */
+.btn-customer-statement {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 14px;
+    border-radius: 10px;
+    border: 1px solid #1565c0;
+    background: rgba(21, 101, 192, 0.08);
+    color: #1565c0;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}

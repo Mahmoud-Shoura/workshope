@@ -1,0 +1,281 @@
+/* كشف حساب العميل */
+.cs-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 260;
+    background: rgba(15, 20, 28, 0.55);
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 18px;
+    overflow-y: auto;
+}
+
+.cs-modal {
+    width: 100%;
+    max-width: 820px;
+    background: #fff;
+    border-radius: 14px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28);
+    overflow: hidden;
+    direction: rtl;
+}
+
+.cs-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 16px;
+    border-bottom: 1px solid #e5e7eb;
+    background: #f7f9fb;
+}
+
+.cs-bar h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 800;
+}
+
+.cs-bar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.cs-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    border-radius: 9px;
+    padding: 8px 12px;
+    cursor: pointer;
+}
+
+.cs-btn-print {
+    border: none;
+    background: #1565c0;
+    color: #fff;
+}
+
+.cs-btn-close {
+    border: 1px solid #e5e7eb;
+    background: #fff;
+    color: #333;
+    padding: 8px 10px;
+}
+
+.cs-doc {
+    padding: 18px 20px 22px;
+    color: #1a1a1a;
+}
+
+.cs-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    border-bottom: 2px solid #1565c0;
+    padding-bottom: 10px;
+}
+
+.cs-head h2 {
+    margin: 0 0 4px;
+    font-size: 18px;
+}
+
+.cs-head h3 {
+    margin: 0 0 4px;
+    font-size: 16px;
+    color: #1565c0;
+}
+
+.cs-head-left {
+    text-align: left;
+}
+
+.cs-sub {
+    margin: 0;
+    font-size: 12px;
+    color: #555;
+    line-height: 1.6;
+}
+
+.cs-customer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 22px;
+    font-size: 13.5px;
+    padding: 10px 0 12px;
+}
+
+.cs-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+}
+
+.cs-table th,
+.cs-table td {
+    border: 1px solid #e2e6ea;
+    padding: 7px 8px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.cs-table thead th {
+    background: #eef3fa;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.cs-table tbody tr.cs-row-opening td {
+    background: #f4f8ff;
+}
+
+.cs-table tfoot td {
+    background: #f6f7f9;
+    font-weight: 800;
+}
+
+.cs-empty {
+    text-align: center !important;
+    color: #777;
+    padding: 16px !important;
+}
+
+.cs-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.cs-summary > div {
+    flex: 1 1 160px;
+    border: 1px solid #e2e6ea;
+    border-radius: 10px;
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.cs-summary span {
+    font-size: 11.5px;
+    color: #666;
+}
+
+.cs-summary b {
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+}
+
+.cs-due b {
+    color: #c62828;
+}
+
+.cs-credit b {
+    color: #2e7d32;
+}
+
+.cs-note {
+    margin: 14px 0 0;
+    font-size: 11px;
+    color: #666;
+    line-height: 1.7;
+}
+
+.cs-footer {
+    margin: 10px 0 0;
+    font-size: 12px;
+    color: #444;
+    text-align: center;
+    border-top: 1px dashed #e2e6ea;
+    padding-top: 10px;
+}
+
+@media (max-width: 640px) {
+    .cs-overlay {
+        padding: 0;
+    }
+
+    .cs-modal {
+        border-radius: 0;
+        min-height: 100%;
+    }
+
+    .cs-doc {
+        padding: 14px 12px 20px;
+    }
+
+    .cs-table th,
+    .cs-table td {
+        padding: 6px 5px;
+        font-size: 11.5px;
+    }
+}
+
+@media print {
+    body * {
+        visibility: hidden;
+    }
+
+    .cs-overlay,
+    .cs-overlay * {
+        visibility: visible;
+    }
+
+    .cs-overlay {
+        position: absolute;
+        inset: 0;
+        background: #fff;
+        padding: 0;
+        display: block;
+        overflow: visible;
+    }
+
+    .cs-modal {
+        max-width: none;
+        box-shadow: none;
+        border-radius: 0;
+    }
+
+    .no-print {
+        display: none !important;
+    }
+
+    .cs-doc {
+        padding: 10mm;
+    }
+
+    .cs-table thead th,
+    .cs-row-opening td,
+    .cs-table tfoot td {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+}
+
+/* زرار إرسال الكشف PDF على واتساب */
+.cs-btn-wa {
+    border: none;
+    background: #25d366;
+    color: #06341a;
+}
+
+.cs-btn-wa:disabled {
+    opacity: 0.7;
+    cursor: progress;
+}
+
+.cs-spin {
+    animation: csSpin 0.9s linear infinite;
+}
+
+@keyframes csSpin {
+    to { transform: rotate(360deg); }
+}
